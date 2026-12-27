@@ -9,7 +9,7 @@ let sb = null;
 let currentProfile = null;
 let googleProviderToken = null;
 let state = {
-  settings: { building_name: 'Chamundai Building', monthly_rate: 1500, opening_balance: 0 },
+  settings: { building_name: 'FinSo', logo_url: '', monthly_rate: 1500, opening_balance: 0 },
   residents: [],
   payments: [],
   expenses: [],
@@ -135,6 +135,25 @@ const canEdit = () => currentProfile && (currentProfile.role === 'admin' || curr
 const isAdmin = () => currentProfile && currentProfile.role === 'admin';
 const canSendReports = () => currentProfile && (currentProfile.role === 'admin' || Boolean(currentProfile.can_send_reports));
 
+function applyBranding() {
+  const name = (state.settings.building_name || 'FinSo').trim();
+  const logo = (state.settings.logo_url || '').trim();
+  document.title = name;
+  ['bootBrandName', 'loginBrandTitle', 'headerBrandTitle'].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = name;
+  });
+  ['loginBrandIcon', 'headerBrandIcon'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    if (logo) {
+      el.innerHTML = `<img src="${esc(logo)}" alt="" class="w-full h-full object-cover">`;
+    } else {
+      el.textContent = (name[0] || 'F').toUpperCase();
+    }
+  });
+}
+
 function showToast(msg) {
   const el = document.getElementById('toast');
   el.textContent = msg;
@@ -170,7 +189,12 @@ function populateMonthSelects() {
 
 // -------------------- CLEAN URL ROUTING (NO #) --------------------
 function getViewFromUrl() {
-  const seg = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
+  const parts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+  const seg = (parts[0] || '').toLowerCase();
+  if (seg === 'staff' && parts[1]) {
+    setTimeout(() => openStaffDetail(parts[1], 6), 120);
+    return 'staff';
+  }
   return VALID_VIEWS.includes(seg) ? seg : 'home';
 }
 
@@ -245,23 +269,7 @@ async function signInWithGoogle() {
   if (!sb) return;
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: {
-      redirectTo: window.location.origin,
-      scopes: 'https://www.googleapis.com/auth/gmail.send'
-    }
-  });
-  if (error) showToast(error.message);
-}
-
-async function reconnectGoogleMail() {
-  if (!sb) return;
-  const { error } = await sb.auth.signInWithOAuth({
-    provider: 'google',
-    options: {
-      redirectTo: window.location.origin + '/reports',
-      scopes: 'https://www.googleapis.com/auth/gmail.send',
-      queryParams: { prompt: 'consent' }
-    }
+    options: { redirectTo: window.location.origin }
   });
   if (error) showToast(error.message);
 }
@@ -330,6 +338,7 @@ async function handleSignedIn(user) {
     document.getElementById('auditTitle').textContent = 'My Activity';
   }
 
+  if (isAdmin()) document.getElementById('brandingSettingsCard').classList.remove('hidden');
   if (!canEdit()) {
     document.querySelectorAll('.edit-only').forEach(el => el.classList.add('hidden'));
   }
@@ -368,7 +377,8 @@ async function loadData() {
     sb.from('allowed_users').select('*').order('created_at', { ascending: false })
   ]);
 
-  if (setRes.data) state.settings = setRes.data;
+  if (setRes.data) state.settings = { ...state.settings, ...setRes.data };
+  applyBranding();
   state.residents = sortResidents(resRes.data || []);
   state.payments = payRes.data || [];
   state.expenses = expRes.data || [];
@@ -1004,6 +1014,7 @@ async function saveStaff(editId) {
 }
 
 function openStaffDetail(staffId, limit = 6, yearFilter = 'ALL') {
+  if (window.location.pathname !== '/staff/' + staffId) window.history.replaceState({}, '', '/staff/' + staffId);
   const st = state.staff.find(x => x.id === staffId);
   if (!st) return;
   const allPays = state.staffPayments.filter(p => p.staff_id === staffId);
@@ -1275,13 +1286,7 @@ let _recipientsAutoInit = false;
 
 function renderReportsPage() {
   const card = document.getElementById('sendReportCard');
-  if (!canSendReports()) {
-    card.classList.add('hidden');
-    return;
-  }
   card.classList.remove('hidden');
-  document.getElementById('senderEmailHint').textContent = `From: ${currentProfile.email}`;
-  document.getElementById('gmailReconnectBox').classList.toggle('hidden', Boolean(googleProviderToken));
 
   const pool = getAllEmailPool();
   if (!_recipientsAutoInit) {
@@ -1290,7 +1295,6 @@ function renderReportsPage() {
     _recipientsAutoInit = true;
   }
 
-  document.getElementById('recipientCountBadge').textContent = `${ui.selectedEmailRecipients.size} selected`;
   document.getElementById('emailRecipientChips').innerHTML = [...pool.entries()].map(([em, label]) => {
     const sel = ui.selectedEmailRecipients.has(em);
     return `
@@ -1348,84 +1352,19 @@ function toBase64Url(str) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function sendAutomatedEmailWithPdf() {
-  if (!canSendReports()) { showToast('Permission denied'); return; }
+async function openMailDraftWithPdf() {
   const recipients = [...ui.selectedEmailRecipients];
-  if (!recipients.length) { showToast('Select at least 1 recipient'); return; }
+  if (!recipients.length) { showToast('Select recipient'); return; }
+  const mk = document.getElementById('repMonthPicker').value || currentMonthKey();
+  const { doc, filename } = buildPdfDoc('TOTAL', mk);
+  doc.save(filename);
 
-  if (!googleProviderToken) {
-    const ok = await askConfirm('Gmail send permission connect karni hogi. Abhi reconnect karein?', 'Connect Gmail', 'Reconnect');
-    if (ok) reconnectGoogleMail();
-    return;
-  }
-
-  if (!(await askConfirm(`Send 1 email (with PDF attached) from ${currentProfile.email} to ${recipients.length} recipient(s) in BCC?`, 'Send Monthly Report', 'Send'))) return;
-
-  const btn = document.getElementById('sendMailBtn');
-  btn.disabled = true;
-  btn.textContent = 'Generating PDF & Sending...';
-
-  try {
-    const mk = document.getElementById('repMonthPicker').value || currentMonthKey();
-    const { doc, filename } = buildPdfDoc('TOTAL', mk);
-    const pdfBase64 = doc.output('datauristring').split(',')[1];
-    const subject = document.getElementById('emailSubject').value.trim();
-    const bodyText = document.getElementById('emailBody').value.trim();
-    const boundary = 'chamundai_boundary_' + Date.now();
-
-    const mimeParts = [
-      `From: "${currentProfile.full_name} (Chamundai Society)" <${currentProfile.email}>`,
-      `To: ${currentProfile.email}`,
-      `Bcc: ${recipients.join(', ')}`,
-      `Subject: =?UTF-8?B?${btoa(unescape(encodeURIComponent(subject)))}?=`,
-      'MIME-Version: 1.0',
-      `Content-Type: multipart/mixed; boundary="${boundary}"`,
-      '',
-      `--${boundary}`,
-      'Content-Type: text/plain; charset="UTF-8"',
-      'Content-Transfer-Encoding: 7bit',
-      '',
-      bodyText,
-      '',
-      `--${boundary}`,
-      `Content-Type: application/pdf; name="${filename}"`,
-      'Content-Transfer-Encoding: base64',
-      `Content-Disposition: attachment; filename="${filename}"`,
-      '',
-      pdfBase64,
-      '',
-      `--${boundary}--`
-    ].join('\r\n');
-
-    const res = await fetch('https://gmail.googleapis.com/gmail/v1/users/me/messages/send', {
-      method: 'POST',
-      headers: {
-        'Authorization': `Bearer ${googleProviderToken}`,
-        'Content-Type': 'application/json'
-      },
-      body: JSON.stringify({ raw: toBase64Url(mimeParts) })
-    });
-
-    if (res.status === 401 || res.status === 403) {
-      googleProviderToken = null;
-      sessionStorage.removeItem('chamundai_gmail_token');
-      document.getElementById('gmailReconnectBox').classList.remove('hidden');
-      throw new Error('Gmail token expired — click Reconnect and try again.');
-    }
-
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-      throw new Error(errData?.error?.message || 'Gmail API error');
-    }
-
-    await logAudit('Settings', 'ADD', `Sent monthly PDF mail (${mk}) to ${recipients.length} people`, null);
-    showToast(`1 email + PDF sent to ${recipients.length} people ✓`);
-  } catch (err) {
-    showToast(err.message);
-  } finally {
-    btn.disabled = false;
-    btn.textContent = 'Send Report Email (1 Mail + PDF)';
-  }
+  const subject = encodeURIComponent(document.getElementById('emailSubject').value.trim());
+  const body = encodeURIComponent(document.getElementById('emailBody').value.trim());
+  const bcc = encodeURIComponent(recipients.join(','));
+  await logAudit('Settings', 'ADD', `Prepared mail draft (${mk}) for ${recipients.length}`, null);
+  showToast('PDF downloaded — attach in mail');
+  window.location.href = `mailto:${encodeURIComponent(currentProfile.email)}?bcc=${bcc}&subject=${subject}&body=${body}`;
 }
 
 // -------------------- ANALYSIS --------------------
@@ -1540,7 +1479,7 @@ function renderUsers() {
   document.getElementById('usersList').innerHTML = active.map(u => `
     <div class="bg-white rounded-xl px-3 py-2.5 border border-slate-200 flex items-center justify-between text-xs">
       <div class="min-w-0">
-        <div class="font-bold text-slate-900 text-sm truncate">${esc(u.full_name || u.email)}</div>
+        <div class="font-bold text-slate-900 text-sm truncate">${u.role === 'admin' ? '★ ' : ''}${esc(u.full_name || u.email)}</div>
         <div class="text-xs text-slate-500 truncate">${esc(u.email)}</div>
       </div>
       <div class="flex items-center gap-2 shrink-0">
@@ -1588,7 +1527,13 @@ async function addAllowedUser() {
 
 async function removeAllowedUser(id, email) {
   if (!isAdmin()) return;
-  if (!(await askConfirm(`Remove access for ${email}?`, 'Remove Member', 'Remove', true))) return;
+  const target = state.allowedUsers.find(u => u.id === id);
+  const superAdmin = [...state.allowedUsers].filter(u => u.role === 'admin').sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0];
+  if (target && superAdmin && target.id === superAdmin.id) {
+    showToast('Primary Admin cannot be removed');
+    return;
+  }
+  if (!(await askConfirm(`Remove access for ${email}?`, 'Remove', 'Remove', true))) return;
   await sb.from('allowed_users').delete().eq('id', id);
   await logAudit('Access', 'DELETE', `Removed ${email}`, null);
   showToast('Removed');
@@ -1596,7 +1541,24 @@ async function removeAllowedUser(id, email) {
 }
 
 // -------------------- SETTINGS --------------------
+
+async function saveBrandingSettings() {
+  if (!isAdmin()) return;
+  const building_name = (document.getElementById('setBrandName').value || 'FinSo').trim();
+  const logo_url = (document.getElementById('setBrandLogo').value || '').trim();
+  const { error } = await sb.from('society_settings').update({
+    building_name, logo_url,
+    updated_by_name: currentProfile.full_name, updated_by_email: currentProfile.email, updated_at: new Date().toISOString()
+  }).eq('id', 1);
+  if (error) { showToast(error.message); return; }
+  await logAudit('Settings', 'UPDATE', `App: ${building_name}`, null);
+  showToast('Saved');
+  await loadData();
+}
+
 function renderSettings() {
+  const bn = document.getElementById('setBrandName'); if (bn) bn.value = state.settings.building_name || 'FinSo';
+  const bl = document.getElementById('setBrandLogo'); if (bl) bl.value = state.settings.logo_url || '';
   document.getElementById('setOpeningBal').value = state.settings.opening_balance || 0;
   document.getElementById('setMonthlyRate').value = state.settings.monthly_rate || 1500;
   renderSettingsResidents();

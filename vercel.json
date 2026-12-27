@@ -40,6 +40,10 @@
     {
       "source": "/settings",
       "destination": "/index.html"
+    },
+    {
+      "source": "/staff/:id",
+      "destination": "/index.html"
     }
   ]
 }
