@@ -25,6 +25,14 @@
       "destination": "/index.html"
     },
     {
+      "source": "/mail",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/residents",
+      "destination": "/index.html"
+    },
+    {
       "source": "/analysis",
       "destination": "/index.html"
     },
@@ -42,6 +50,10 @@
     },
     {
       "source": "/staff/:id",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/funds/:id",
       "destination": "/index.html"
     }
   ]

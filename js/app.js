@@ -25,13 +25,15 @@ let state = {
   allowedUsers: []
 };
 
-const VALID_VIEWS = ['home', 'maintenance', 'expenses', 'staff', 'funds', 'reports', 'analysis', 'activity', 'users', 'settings'];
+const VALID_VIEWS = ['home', 'maintenance', 'expenses', 'staff', 'funds', 'fund-detail', 'reports', 'mail', 'residents', 'analysis', 'activity', 'users', 'settings'];
 
 let ui = {
   view: 'home',
   maintWing: 'ALL',
   auditTab: 'entries',
   expandedExpId: null,
+  staffSubTab: 'workers',
+  activeFundId: null,
   selectedEmailRecipients: new Set()
 };
 
@@ -206,7 +208,7 @@ function populateMonthSelects() {
     el.value = last12.includes(prev) ? prev : curMk;
   });
 
-  ['repMonthPicker', 'anMonthPicker'].forEach(id => {
+  ['repMonthPicker', 'mailMonthPicker', 'anMonthPicker'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
     const prev = el.value;
@@ -222,6 +224,10 @@ function getViewFromUrl() {
   if (seg === 'staff' && parts[1]) {
     setTimeout(() => openStaffDetail(parts[1], 6), 120);
     return 'staff';
+  }
+  if (seg === 'funds' && parts[1]) {
+    ui.activeFundId = parts[1];
+    return 'fund-detail';
   }
   return VALID_VIEWS.includes(seg) ? seg : 'home';
 }
@@ -464,7 +470,10 @@ function renderCurrentView() {
     expenses: renderExpenses,
     staff: renderStaff,
     funds: renderFunds,
+    'fund-detail': renderFundDetailPage,
     reports: renderReportsPage,
+    mail: renderMailPage,
+    residents: renderSettingsResidents,
     analysis: renderAnalysis,
     activity: renderAudit,
     users: renderUsers,
@@ -555,7 +564,7 @@ function renderHome() {
       const col = contribs.reduce((a, c) => a + Number(c.amount || 0), 0);
       const fpct = f.target_amount > 0 ? Math.min(100, Math.round((col / f.target_amount) * 100)) : 0;
       return `
-        <div onclick="navigate('funds')" class="p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:border-emerald-300 transition">
+        <div onclick="openFundPage('${f.id}')" class="p-3 rounded-xl bg-slate-50 border border-slate-200 cursor-pointer hover:border-emerald-300 transition">
           <div class="flex justify-between text-xs font-bold">
             <span class="text-slate-900 truncate">${esc(f.title)}</span>
             <span class="text-emerald-700">${contribs.length} Paid</span>
@@ -582,17 +591,46 @@ function setMaintWing(w) {
   renderMaintenance();
 }
 
+function toggleMaintSearch() {
+  const w = document.getElementById('maintSearchWrap');
+  w.classList.toggle('hidden');
+  if (!w.classList.contains('hidden')) document.getElementById('maintSearch').focus();
+}
+
 function renderMaintenance() {
   const mk = document.getElementById('maintMonthPicker').value || currentMonthKey();
-  const q = (document.getElementById('maintSearch').value || '').trim().toLowerCase();
+  const q = (document.getElementById('maintSearch')?.value || '').trim().toLowerCase();
   const st = document.getElementById('maintStatusFilter').value;
   const rate = Number(state.settings.monthly_rate) || 1500;
 
   const payMap = {};
   state.payments.filter(p => p.month_key === mk).forEach(p => { payMap[p.resident_id] = p; });
 
-  const list = state.residents.filter(r => {
-    if (r.is_cut) return false;
+  const activeAll = state.residents.filter(r => !r.is_cut);
+  const wingA = activeAll.filter(r => r.wing === 'A');
+  const wingB = activeAll.filter(r => r.wing === 'B');
+  const paidA = wingA.filter(r => payMap[r.id]).length;
+  const paidB = wingB.filter(r => payMap[r.id]).length;
+  const totalPaid = paidA + paidB;
+
+  const dash = document.getElementById('maintWingDashboard');
+  if (dash) {
+    dash.innerHTML = `
+      <div onclick="setMaintWing('ALL')" class="bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-sm cursor-pointer">
+        <div class="text-[11px] font-bold text-slate-500">Total</div>
+        <div class="font-black text-sm text-emerald-800 mt-0.5">${totalPaid}/${activeAll.length} <span class="text-[10px] font-medium text-slate-400">Paid</span></div>
+      </div>
+      <div onclick="setMaintWing('A')" class="bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-sm cursor-pointer">
+        <div class="text-[11px] font-bold text-emerald-700">Wing A</div>
+        <div class="font-black text-sm text-slate-900 mt-0.5">${paidA}/${wingA.length} <span class="text-[10px] font-medium text-slate-400">Paid</span></div>
+      </div>
+      <div onclick="setMaintWing('B')" class="bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-sm cursor-pointer">
+        <div class="text-[11px] font-bold text-amber-700">Wing B</div>
+        <div class="font-black text-sm text-slate-900 mt-0.5">${paidB}/${wingB.length} <span class="text-[10px] font-medium text-slate-400">Paid</span></div>
+      </div>`;
+  }
+
+  const list = activeAll.filter(r => {
     if (ui.maintWing !== 'ALL' && r.wing !== ui.maintWing) return false;
     const p = payMap[r.id];
     if (st === 'PAID' && !p) return false;
@@ -600,9 +638,6 @@ function renderMaintenance() {
     if (q && !`${r.wing}-${r.room} ${r.name} ${p?.utr_number || ''} ${p?.note || ''}`.toLowerCase().includes(q)) return false;
     return true;
   });
-
-  const paidCnt = list.filter(r => payMap[r.id]).length;
-  document.getElementById('maintSummaryStrip').textContent = `${monthLabel(mk)} • ${paidCnt} Paid • ${list.length - paidCnt} Pending`;
 
   const wrap = document.getElementById('maintTableWrap');
   if (!list.length) {
@@ -616,9 +651,7 @@ function renderMaintenance() {
         <tr>
           <th class="px-3 py-2.5">Flat</th>
           <th class="px-3 py-2.5">Resident</th>
-          <th class="px-3 py-2.5">Status / UTR</th>
-          <th class="px-3 py-2.5 hidden sm:table-cell">Date</th>
-          <th class="px-3 py-2.5 text-right">By</th>
+          <th class="px-3 py-2.5 text-right">Status</th>
         </tr>
       </thead>
       <tbody class="divide-y divide-slate-100">
@@ -630,13 +663,11 @@ function renderMaintenance() {
                 <span class="px-1.5 py-0.5 rounded text-xs ${r.wing === 'A' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(r.wing)}-${esc(r.room)}</span>
               </td>
               <td class="px-3 py-2.5 text-xs font-medium text-slate-800">${esc(r.name)}</td>
-              <td class="px-3 py-2.5">
+              <td class="px-3 py-2.5 text-right whitespace-nowrap">
                 ${p
-                  ? `<span class="font-bold text-emerald-700">${fmtINR(p.amount)} ✓</span><div class="text-xs text-slate-500">${esc(p.utr_number || p.payment_mode)}</div>`
-                  : `<span class="font-bold text-red-600">Pending (${fmtINR(rate)})</span>`}
+                  ? `<span class="text-xs font-bold text-emerald-700">Paid</span>`
+                  : `<span class="text-xs font-bold text-red-600">Due</span>`}
               </td>
-              <td class="px-3 py-2.5 text-xs text-slate-500 hidden sm:table-cell">${p ? fmtShortDT(p.paid_at) : '-'}</td>
-              <td class="px-3 py-2.5 text-right text-xs text-slate-500">${p ? esc(p.created_by_name.split(' ')[0]) : '-'}</td>
             </tr>`;
         }).join('')}
       </tbody>
@@ -649,10 +680,31 @@ function openMaintModal(resId, mk) {
   const ex = state.payments.find(p => p.resident_id === resId && p.month_key === mk);
   const rate = Number(state.settings.monthly_rate) || 1500;
 
+  // Overall flat history & balance across tracked months
+  const resPays = state.payments
+    .filter(p => p.resident_id === resId)
+    .sort((a, b) => String(b.paid_at || '').localeCompare(String(a.paid_at || '')));
+  const lastPay = resPays[0];
+  const trackedMonths = getAvailableReportMonths();
+  const paidMonthsSet = new Set(resPays.map(p => p.month_key));
+  const unpaidMonths = trackedMonths.filter(m => !paidMonthsSet.has(m));
+  const totalDueAmt = unpaidMonths.length * rate;
+  const balanceCardHtml = `
+    <div class="mt-2.5 p-2.5 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-2 gap-2 text-xs">
+      <div>
+        <div class="text-[11px] text-slate-500">Last Payment</div>
+        <div class="font-bold text-slate-900 mt-0.5">${lastPay ? `${fmtINR(lastPay.amount)} (${fmtDate(lastPay.paid_at)})` : 'None'}</div>
+      </div>
+      <div class="text-right">
+        <div class="text-[11px] text-slate-500">Overall Due</div>
+        <div class="font-bold mt-0.5 ${totalDueAmt > 0 ? 'text-red-600' : 'text-emerald-700'}">${totalDueAmt > 0 ? `${fmtINR(totalDueAmt)} (${unpaidMonths.length} mo)` : 'All Clear ✓'}</div>
+      </div>
+    </div>`;
+
   if (!canEdit()) {
     openModal(`
       <div class="text-xs font-bold text-emerald-700">${esc(r.wing)}-${esc(r.room)} • ${monthLabel(mk)}</div>
-      <h3 class="font-bold text-lg mt-0.5">${esc(r.name)}</h3>
+      <h3 class="font-bold text-lg mt-0.5">${esc(r.name)}</h3>${balanceCardHtml}
       <div class="mt-3 text-sm space-y-1 text-slate-700">
         ${ex ? `<div><strong>Paid:</strong> ${fmtINR(ex.amount)} (${esc(ex.payment_mode)})</div>
                 ${ex.utr_number ? `<div><strong>UTR:</strong> ${esc(ex.utr_number)}</div>` : ''}
@@ -668,7 +720,7 @@ function openMaintModal(resId, mk) {
 
   openModal(`
     <div class="text-xs font-bold text-emerald-700">${esc(r.wing)}-${esc(r.room)} • ${monthLabel(mk)}</div>
-    <h3 class="font-bold text-lg text-slate-900">${esc(r.name)}</h3>
+    <h3 class="font-bold text-lg text-slate-900">${esc(r.name)}</h3>${balanceCardHtml}
     <div class="space-y-2.5 mt-3 text-sm">
       <div class="grid grid-cols-2 gap-2">
         <div><label class="text-xs text-slate-500">Amount (₹)</label><input id="mAmt" type="number" value="${ex ? ex.amount : rate}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 font-bold mt-0.5"></div>
@@ -754,7 +806,7 @@ function renderExpenseCategoryFilter() {}
 
 function renderPresetButtons() {
   const presets = getPresets();
-  document.getElementById('presetButtonsWrap').innerHTML = presets.map(p => `
+  const pbw = document.getElementById('presetButtonsWrap'); if (pbw) pbw.innerHTML = presets.map(p => `
     <button
       onclick="onPresetClick('${esc(p.id)}')"
       oncontextmenu="event.preventDefault(); if(canEdit()) openPresetModal('${esc(p.id)}');"
@@ -1001,11 +1053,56 @@ async function deleteExpense(id, title) {
   await loadData();
 }
 
-// -------------------- STAFF --------------------
+// -------------------- STAFF & CONTACTS --------------------
+function getContacts() {
+  try {
+    const saved = JSON.parse(localStorage.getItem('chamundai_contacts') || 'null');
+    return Array.isArray(saved) ? saved : [];
+  } catch { return []; }
+}
+function saveContacts(list) {
+  localStorage.setItem('chamundai_contacts', JSON.stringify(list));
+}
+
+function setStaffSubTab(tab) {
+  ui.staffSubTab = tab;
+  document.getElementById('btnStaffWorkers').className = tab === 'workers' ? 'px-3 py-1.5 rounded-lg bg-emerald-800 text-white' : 'px-3 py-1.5 rounded-lg text-slate-600';
+  document.getElementById('btnStaffContacts').className = tab === 'contacts' ? 'px-3 py-1.5 rounded-lg bg-emerald-800 text-white' : 'px-3 py-1.5 rounded-lg text-slate-600';
+  const addBtn = document.getElementById('btnAddStaffOrContact');
+  if (addBtn) addBtn.onclick = tab === 'workers' ? () => openAddStaffModal() : () => openAddContactModal();
+  renderStaff();
+}
+
 function renderStaff() {
   const box = document.getElementById('staffList');
+  if (ui.staffSubTab === 'contacts') {
+    const contacts = getContacts();
+    if (!contacts.length) {
+      box.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-6 text-center text-sm text-slate-400 border border-slate-200">No society contacts added yet.</div>`;
+      return;
+    }
+    box.innerHTML = contacts.map(c => {
+      const initials = c.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
+      return `
+        <div onclick="${canEdit() ? `openAddContactModal('${esc(c.id)}')` : ''}" class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2.5 cursor-pointer">
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="w-10 h-10 rounded-full bg-slate-100 text-slate-800 font-bold text-xs flex items-center justify-center shrink-0">${esc(initials)}</div>
+            <div class="min-w-0">
+              <div class="font-bold text-sm text-slate-900 truncate">${esc(c.name)}</div>
+              <div class="text-xs text-slate-500">${esc(c.role)}</div>
+              ${c.phone ? `<div class="text-[11px] text-slate-400">${esc(c.phone)}</div>` : ''}
+            </div>
+          </div>
+          ${c.phone ? `<a href="tel:${esc(c.phone)}" onclick="event.stopPropagation()" aria-label="Call" class="w-10 h-10 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+          </a>` : ''}
+        </div>`;
+    }).join('');
+    return;
+  }
+
   if (!state.staff.length) {
-    box.innerHTML = `<div class="col-span-full bg-white rounded-xl p-5 text-center text-sm text-slate-400 border border-slate-200">No staff added.</div>`;
+    box.innerHTML = `<div class="col-span-full bg-white rounded-2xl p-6 text-center text-sm text-slate-400 border border-slate-200">No staff added.</div>`;
     return;
   }
 
@@ -1013,7 +1110,7 @@ function renderStaff() {
     const last = state.staffPayments.find(p => p.staff_id === st.id);
     const initials = st.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase();
     return `
-      <div onclick="openStaffDetail('${st.id}', 6)" class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex items-center justify-between gap-2.5 cursor-pointer hover:border-emerald-300 transition">
+      <div onclick="openStaffDetail('${st.id}', 6)" class="bg-white rounded-2xl p-3.5 border border-slate-200/80 shadow-sm flex items-center justify-between gap-2.5 cursor-pointer hover:border-emerald-300 transition">
         <div class="flex items-center gap-3 min-w-0">
           ${st.photo_url
             ? `<img src="${esc(st.photo_url)}" class="w-10 h-10 rounded-full object-cover border border-slate-200 shrink-0">`
@@ -1024,12 +1121,52 @@ function renderStaff() {
             <div class="text-[11px] text-slate-400 mt-0.5">${last ? `Last: ${fmtINR(last.amount)} (${fmtDate(last.paid_at)})` : 'No salary paid yet'}</div>
           </div>
         </div>
-        <div class="text-right shrink-0">
-          <div class="font-bold text-sm text-slate-900">${fmtINR(st.current_salary)}</div>
-          <div class="text-[11px] text-slate-400">/mo</div>
+        <div class="flex items-center gap-2 shrink-0">
+          <div class="text-right">
+            <div class="font-bold text-sm text-slate-900">${fmtINR(st.current_salary)}</div>
+            <div class="text-[11px] text-slate-400">/mo</div>
+          </div>
+          ${st.phone ? `<a href="tel:${esc(st.phone)}" onclick="event.stopPropagation()" aria-label="Call ${esc(st.name)}" class="w-9 h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 flex items-center justify-center shrink-0">
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+          </a>` : ''}
         </div>
       </div>`;
   }).join('');
+}
+
+function openAddContactModal(editId = null) {
+  if (!canEdit()) return;
+  const c = editId ? getContacts().find(x => x.id === editId) : null;
+  openModal(`
+    <h3 class="font-bold text-lg">${c ? 'Edit Contact' : 'Add Contact'}</h3>
+    <div class="space-y-2.5 mt-3 text-sm">
+      <div><label class="text-xs text-slate-500">Name</label><input id="ctName" type="text" value="${esc(c?.name || '')}" placeholder="e.g. Secretary / Electrician" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5"></div>
+      <div><label class="text-xs text-slate-500">Role / Label</label><input id="ctRole" type="text" value="${esc(c?.role || '')}" placeholder="Committee / Plumber / Tanker" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5"></div>
+      <div><label class="text-xs text-slate-500">Phone</label><input id="ctPhone" type="tel" value="${esc(c?.phone || '')}" placeholder="10-digit mobile" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-2 mt-4">
+      <button onclick="closeModal()" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancel</button>
+      <button onclick="saveContactItem(${c ? `'${esc(c.id)}'` : 'null'})" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
+    </div>
+  `);
+}
+
+function saveContactItem(editId) {
+  const name = document.getElementById('ctName').value.trim();
+  const role = document.getElementById('ctRole').value.trim() || 'Member';
+  const phone = document.getElementById('ctPhone').value.trim();
+  if (!name) { showToast('Name required'); return; }
+  const list = getContacts();
+  if (editId) {
+    const idx = list.findIndex(x => x.id === editId);
+    if (idx !== -1) list[idx] = { id: editId, name, role, phone };
+  } else {
+    list.push({ id: 'ct_' + Date.now(), name, role, phone });
+  }
+  saveContacts(list);
+  closeModal();
+  showToast('Contact saved');
+  renderStaff();
 }
 
 function openAddStaffModal(editId = null) {
@@ -1175,7 +1312,7 @@ function renderFunds() {
     const col = contribs.reduce((a, c) => a + Number(c.amount || 0), 0);
     const pct = f.target_amount > 0 ? Math.min(100, Math.round((col / f.target_amount) * 100)) : 0;
     return `
-      <div onclick="openFundDetail('${f.id}')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm cursor-pointer hover:border-emerald-300 transition">
+      <div onclick="openFundPage('${f.id}')" class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm cursor-pointer hover:border-emerald-300 transition">
         <div class="flex items-center justify-between">
           <div class="font-bold text-base text-slate-900">${esc(f.title)}</div>
           <span class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-700">${contribs.length} Paid</span>
@@ -1254,6 +1391,170 @@ async function saveNewFund() {
   await loadData();
 }
 
+
+function openFundPage(fundId) {
+  ui.activeFundId = fundId;
+  window.history.pushState({ view: 'fund-detail', fundId }, '', '/funds/' + fundId);
+  navigate('fund-detail', false);
+}
+
+function renderFundDetailPage() {
+  const f = state.funds.find(x => x.id === ui.activeFundId);
+  const hdr = document.getElementById('fundDetailHeader');
+  const listWrap = document.getElementById('fundDetailList');
+  if (!f) {
+    hdr.innerHTML = `<div class="text-sm text-slate-500">Fund not found.</div>`;
+    listWrap.innerHTML = '';
+    return;
+  }
+
+  const cMap = {};
+  state.fundContribs.filter(c => c.fund_id === f.id).forEach(c => { cMap[c.resident_id] = c; });
+  const activeRes = state.residents.filter(r => !r.is_cut);
+  const paidCount = activeRes.filter(r => cMap[r.id]).length;
+  const col = state.fundContribs.filter(c => c.fund_id === f.id).reduce((a, c) => a + Number(c.amount || 0), 0);
+  const pct = f.target_amount > 0 ? Math.min(100, Math.round((col / f.target_amount) * 100)) : 0;
+
+  hdr.innerHTML = `
+    <div class="flex items-center justify-between gap-2">
+      <div>
+        <div class="font-bold text-lg text-slate-900">${esc(f.title)}</div>
+        ${f.description ? `<div class="text-xs text-slate-500 mt-0.5">${esc(f.description)}</div>` : ''}
+      </div>
+      <span class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 shrink-0">${paidCount}/${activeRes.length} Paid</span>
+    </div>
+    <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden my-3">
+      <div class="h-full bg-emerald-700 rounded-full" style="width:${pct}%"></div>
+    </div>
+    <div class="flex justify-between text-xs font-bold">
+      <span class="text-emerald-800">Collected: ${fmtINR(col)}</span>
+      <span class="text-slate-500">Target: ${fmtINR(f.target_amount)} (${fmtINR(f.per_flat_amount)}/flat)</span>
+    </div>`;
+
+  listWrap.innerHTML = `
+    <table class="w-full text-left text-sm">
+      <thead class="bg-slate-900 text-white text-xs">
+        <tr>
+          <th class="px-3 py-2.5">Flat</th>
+          <th class="px-3 py-2.5">Resident</th>
+          <th class="px-3 py-2.5 text-right">Status</th>
+        </tr>
+      </thead>
+      <tbody class="divide-y divide-slate-100">
+        ${activeRes.map(r => {
+          const c = cMap[r.id];
+          return `
+            <tr onclick="${canEdit() ? `openFundContribModal('${f.id}','${r.id}',${f.per_flat_amount})` : ''}" class="${c ? 'bg-emerald-50/40' : 'hover:bg-slate-50'} cursor-pointer">
+              <td class="px-3 py-2.5 font-bold whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-xs ${r.wing === 'A' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(r.wing)}-${esc(r.room)}</span></td>
+              <td class="px-3 py-2.5 text-xs font-medium text-slate-800">${esc(r.name)}${c?.note ? `<div class="text-[10px] text-slate-400">${esc(c.note)}</div>` : ''}</td>
+              <td class="px-3 py-2.5 text-right whitespace-nowrap text-xs font-bold ${c ? 'text-emerald-700' : 'text-red-600'}">${c ? fmtINR(c.amount) + ' ✓' : 'Due'}</td>
+            </tr>`;
+        }).join('')}
+      </tbody>
+    </table>`;
+}
+
+function exportFundReport(fundId, format) {
+  const f = state.funds.find(x => x.id === fundId);
+  if (!f) return;
+  const cMap = {};
+  state.fundContribs.filter(c => c.fund_id === f.id).forEach(c => { cMap[c.resident_id] = c; });
+  const activeRes = state.residents.filter(r => !r.is_cut);
+  const col = state.fundContribs.filter(c => c.fund_id === f.id).reduce((a, c) => a + Number(c.amount || 0), 0);
+
+  if (format === 'IMG') {
+    const canvas = document.createElement('canvas');
+    canvas.width = 1240; canvas.height = 1754;
+    const ctx = canvas.getContext('2d');
+    ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1240, 1754);
+    ctx.fillStyle = '#065f46'; ctx.fillRect(0, 0, 1240, 150);
+    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
+    ctx.font = '700 36px Roboto, Arial, sans-serif';
+    ctx.fillText(f.title, 620, 72);
+    ctx.font = '700 22px Roboto, Arial, sans-serif';
+    ctx.fillText(`Collected: Rs. ${col.toLocaleString('en-IN')} / Target: Rs. ${Number(f.target_amount).toLocaleString('en-IN')}`, 620, 118);
+
+    const rowH = Math.max(24, Math.min(34, Math.floor(1520 / Math.max(activeRes.length + 1, 1))));
+    let y = 185;
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(50, y, 1140, 38);
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 18px Roboto, Arial, sans-serif';
+    ctx.textAlign = 'left'; ctx.fillText('Flat', 70, y + 25);
+    ctx.fillText('Resident', 190, y + 25);
+    ctx.fillText('Note', 680, y + 25);
+    ctx.textAlign = 'right'; ctx.fillText('Status', 1170, y + 25);
+    y += 38;
+
+    activeRes.forEach((r, idx) => {
+      const c = cMap[r.id];
+      ctx.fillStyle = c ? '#ecfdf5' : (idx % 2 ? '#f8fafc' : '#ffffff');
+      ctx.fillRect(50, y, 1140, rowH);
+      ctx.strokeStyle = '#e2e8f0'; ctx.strokeRect(50, y, 1140, rowH);
+      ctx.fillStyle = '#0f172a'; ctx.font = '500 16px Roboto, Arial, sans-serif';
+      ctx.textAlign = 'left';
+      ctx.fillText(`${r.wing}-${r.room}`, 70, y + rowH * 0.65);
+      ctx.fillText(r.name.slice(0, 32), 190, y + rowH * 0.65);
+      ctx.fillText((c?.note || '-').slice(0, 22), 680, y + rowH * 0.65);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = c ? '#047857' : '#dc2626';
+      ctx.fillText(c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`, 1170, y + rowH * 0.65);
+      y += rowH;
+    });
+
+    canvas.toBlob(blob => {
+      const a = document.createElement('a');
+      a.href = URL.createObjectURL(blob);
+      a.download = `${f.title.replace(/\s+/g, '_')}.png`;
+      a.click();
+      showToast('Fund image downloaded');
+    }, 'image/png');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  doc.setFillColor(6, 95, 70); doc.rect(0, 0, 210, 24, 'F');
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+  doc.text(f.title, 105, 10, { align: 'center' });
+  doc.setFontSize(9);
+  doc.text(`Collected: Rs. ${col.toLocaleString('en-IN')} | Target: Rs. ${Number(f.target_amount).toLocaleString('en-IN')}`, 105, 18, { align: 'center' });
+  doc.autoTable({
+    startY: 30,
+    head: [['#', 'Flat', 'Resident', 'Note', 'Status']],
+    body: activeRes.map((r, i) => {
+      const c = cMap[r.id];
+      return [i + 1, `${r.wing}-${r.room}`, r.name, c?.note || '-', c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`];
+    }),
+    theme: 'grid',
+    headStyles: { fillColor: [6, 95, 70], fontSize: 9 },
+    styles: { fontSize: 8.5, cellPadding: 2.5 }
+  });
+  doc.save(`${f.title.replace(/\s+/g, '_')}.pdf`);
+  showToast('Fund PDF downloaded');
+}
+
+function exportExpenseReport(format, customMk = null) {
+  const mk = customMk || document.getElementById('expMonthPicker')?.value || currentMonthKey();
+  const list = state.expenses.filter(e => e.month_key === mk);
+  const total = list.reduce((a, e) => a + Number(e.amount || 0), 0);
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+  doc.setFillColor(15, 23, 42); doc.rect(0, 0, 210, 24, 'F');
+  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
+  doc.text(`Expenses — ${monthLabel(mk)}`, 105, 10, { align: 'center' });
+  doc.setFontSize(9);
+  doc.text(`Total Expenses: Rs. ${total.toLocaleString('en-IN')} (${list.length} entries)`, 105, 18, { align: 'center' });
+  doc.autoTable({
+    startY: 30,
+    head: [['#', 'Date', 'Expense', 'Type', 'Mode', 'Amount']],
+    body: list.map((e, i) => [i + 1, fmtDate(e.expense_date), e.title, normalizeExpType(e.category), e.payment_mode, `Rs.${e.amount}`]),
+    theme: 'grid',
+    headStyles: { fillColor: [15, 23, 42], fontSize: 9 },
+    styles: { fontSize: 8.5, cellPadding: 2.5 }
+  });
+  doc.save(`Expenses_${mk}.pdf`);
+  showToast('Expense PDF downloaded');
+}
+
 function openFundDetail(fundId) {
   const f = state.funds.find(x => x.id === fundId);
   if (!f) return;
@@ -1324,7 +1625,7 @@ async function updateFundContrib(contribId, fundId, flatLabel, fundTitle) {
   await logAudit('Fund', 'UPDATE', `${fundTitle}: ${flatLabel}`, amount);
   showToast('Updated');
   await loadData();
-  openFundDetail(fundId);
+  if (ui.view === 'fund-detail') renderFundDetailPage(); else openFundPage(fundId);
 }
 
 async function saveFundContrib(fundId, resId) {
@@ -1343,7 +1644,7 @@ async function saveFundContrib(fundId, resId) {
   await logAudit('Fund', 'ADD', `${f.title}: ${r.wing}-${r.room}`, amount);
   showToast('Saved');
   await loadData();
-  openFundDetail(fundId);
+  if (ui.view === 'fund-detail') renderFundDetailPage(); else openFundPage(fundId);
 }
 
 // -------------------- REPORTS & AUTOMATED GMAIL + PDF --------------------
@@ -1362,9 +1663,29 @@ function getAllEmailPool() {
 let _recipientsAutoInit = false;
 
 function renderReportsPage() {
-  const card = document.getElementById('sendReportCard');
-  card.classList.remove('hidden');
+  const box = document.getElementById('reportFundsList');
+  if (!box) return;
+  if (!state.funds.length) {
+    box.innerHTML = `<div class="py-2 text-xs text-slate-400">No special funds yet.</div>`;
+    return;
+  }
+  box.innerHTML = state.funds.map(f => {
+    const col = state.fundContribs.filter(c => c.fund_id === f.id).reduce((a, c) => a + Number(c.amount || 0), 0);
+    return `
+      <div class="flex items-center justify-between py-2.5 gap-2">
+        <div onclick="openFundPage('${f.id}')" class="cursor-pointer min-w-0">
+          <div class="font-bold text-slate-900 truncate">${esc(f.title)}</div>
+          <div class="text-[11px] text-emerald-700 font-medium">${fmtINR(col)} / ${fmtINR(f.target_amount)}</div>
+        </div>
+        <div class="flex gap-1.5 shrink-0">
+          <button onclick="exportFundReport('${f.id}','PDF')" class="px-3 py-1.5 rounded-xl bg-emerald-800 text-white text-xs font-bold">PDF</button>
+          <button onclick="exportFundReport('${f.id}','IMG')" class="px-3 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">Image</button>
+        </div>
+      </div>`;
+  }).join('');
+}
 
+function renderMailPage() {
   const toInput = document.getElementById('emailToField');
   if (toInput && !toInput.value) {
     toInput.value = localStorage.getItem('chamundai_society_to_email') || currentProfile.email;
@@ -1395,17 +1716,17 @@ function selectAllRecipients(all) {
   if (all) {
     for (const em of getAllEmailPool().keys()) ui.selectedEmailRecipients.add(em);
   }
-  renderReportsPage();
+  renderMailPage();
 }
 
 function toggleRecipient(em) {
   if (ui.selectedEmailRecipients.has(em)) ui.selectedEmailRecipients.delete(em);
   else ui.selectedEmailRecipients.add(em);
-  renderReportsPage();
+  renderMailPage();
 }
 
 function refreshEmailDraft() {
-  const mk = document.getElementById('repMonthPicker').value || currentMonthKey();
+  const mk = (ui.view === 'mail' ? document.getElementById('mailMonthPicker')?.value : document.getElementById('repMonthPicker')?.value) || currentMonthKey();
   const rate = Number(state.settings.monthly_rate) || 1500;
   const activeRes = state.residents.filter(r => !r.is_cut);
   const pays = state.payments.filter(p => p.month_key === mk);
@@ -1442,7 +1763,7 @@ async function openGmailWithPdf() {
   if (toEmail) localStorage.setItem('chamundai_society_to_email', toEmail);
 
   const recipients = [...ui.selectedEmailRecipients].filter(em => em.toLowerCase() !== toEmail.toLowerCase());
-  const mk = document.getElementById('repMonthPicker').value || currentMonthKey();
+  const mk = (ui.view === 'mail' ? document.getElementById('mailMonthPicker')?.value : document.getElementById('repMonthPicker')?.value) || currentMonthKey();
   const { doc, filename } = buildPdfDoc('TOTAL', mk);
   const subjectText = document.getElementById('emailSubject').value.trim();
   const bodyText = document.getElementById('emailBody').value.trim();
@@ -1815,7 +2136,7 @@ function renderSettings() {
   const bl = document.getElementById('setBrandLogo'); if (bl) bl.value = state.settings.logo_url || '';
   document.getElementById('setOpeningBal').value = state.settings.opening_balance || 0;
   document.getElementById('setMonthlyRate').value = state.settings.monthly_rate || 1500;
-  renderSettingsResidents();
+  renderPresetButtons();
 }
 
 async function saveSocietySettings() {
