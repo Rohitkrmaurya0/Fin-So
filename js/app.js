@@ -101,6 +101,8 @@ function sortResidents(list) {
 
 // -------------------- URL ROUTING --------------------
 function getViewFromUrl() {
+  const hash = (window.location.hash || '').replace(/^#\/?/, '').split('/')[0].toLowerCase();
+  if (VALID_VIEWS.includes(hash)) return hash;
   const seg = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/')[0].toLowerCase();
   return VALID_VIEWS.includes(seg) ? seg : 'home';
 }
@@ -110,8 +112,9 @@ function navigate(view, push = true) {
   if (view === 'users' && !isAdmin()) view = 'home';
   ui.view = view;
 
-  if (push && window.location.pathname !== '/' + view) {
-    window.history.pushState({ view }, '', '/' + view);
+  const targetHash = '#/' + view;
+  if (push && window.location.hash !== targetHash) {
+    window.history.pushState({ view }, '', targetHash);
   }
 
   document.querySelectorAll('main > section').forEach(s => s.classList.add('hidden'));
@@ -140,6 +143,9 @@ function navigate(view, push = true) {
 window.addEventListener('popstate', () => {
   if (currentProfile) navigate(getViewFromUrl(), false);
 });
+window.addEventListener('hashchange', () => {
+  if (currentProfile) navigate(getViewFromUrl(), false);
+});
 
 // -------------------- BOOT & AUTH --------------------
 window.addEventListener('DOMContentLoaded', initApp);
@@ -161,7 +167,7 @@ async function signInWithGoogle() {
   if (!sb) return;
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: window.location.origin + '/home' }
+    options: { redirectTo: window.location.origin + '/#/home' }
   });
   if (error) showToast(error.message);
 }
