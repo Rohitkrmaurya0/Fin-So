@@ -169,21 +169,49 @@ function sortResidents(list) {
   });
 }
 
-function populateMonthSelects() {
+function getLast12MonthKeys() {
   const now = new Date();
-  const options = [];
-  for (let i = -2; i <= 18; i++) {
+  const keys = [];
+  for (let i = 0; i < 12; i++) {
     const d = new Date(now.getFullYear(), now.getMonth() - i, 1);
-    const key = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}`;
-    options.push(`<option value="${key}">${monthLabel(key)}</option>`);
+    keys.push(`${d.getFullYear()}-${pad2(d.getMonth() + 1)}`);
   }
+  return keys;
+}
+
+function getAvailableReportMonths() {
+  const last12 = getLast12MonthKeys();
+  const dataMonths = new Set();
+  state.payments.forEach(p => { if (p.month_key) dataMonths.add(p.month_key); });
+  state.expenses.forEach(e => { if (e.month_key) dataMonths.add(e.month_key); });
+  state.staffPayments.forEach(s => { if (s.month_key) dataMonths.add(s.month_key); });
+
+  const available = last12.filter(k => dataMonths.has(k));
+  return available.length ? available : [currentMonthKey()];
+}
+
+function populateMonthSelects() {
+  const last12 = getLast12MonthKeys();
+  const availableReport = getAvailableReportMonths();
   const curMk = currentMonthKey();
-  ['maintMonthPicker', 'expMonthPicker', 'anMonthPicker', 'repMonthPicker'].forEach(id => {
+
+  const last12Html = last12.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join('');
+  const reportHtml = availableReport.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join('');
+
+  ['maintMonthPicker', 'expMonthPicker'].forEach(id => {
     const el = document.getElementById(id);
-    if (el) {
-      el.innerHTML = options.join('');
-      el.value = curMk;
-    }
+    if (!el) return;
+    const prev = el.value;
+    el.innerHTML = last12Html;
+    el.value = last12.includes(prev) ? prev : curMk;
+  });
+
+  ['repMonthPicker', 'anMonthPicker'].forEach(id => {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const prev = el.value;
+    el.innerHTML = reportHtml;
+    el.value = availableReport.includes(prev) ? prev : availableReport[0];
   });
 }
 
@@ -389,6 +417,7 @@ async function loadData() {
   state.loginLogs = logRes.data || [];
   state.auditLogs = audRes.data || [];
   state.allowedUsers = usrRes.data || [];
+  populateMonthSelects();
 
   if (isAdmin()) {
     const pendingCnt = state.allowedUsers.filter(u => !u.active).length;
@@ -629,7 +658,7 @@ function openMaintModal(resId, mk) {
       <button onclick="closeModal()" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancel</button>
       <button onclick="saveMaintPayment('${r.id}','${mk}',${ex ? `'${ex.id}'` : 'null'})" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save Paid</button>
     </div>
-    ${ex ? `<button onclick="deleteMaintPayment('${ex.id}','${esc(r.wing)}-${esc(r.room)}','${mk}')" class="mt-2 w-full h-9 rounded-xl bg-red-50 text-red-600 text-xs font-bold">Mark Pending</button>` : ''}
+    
   `);
 }
 
@@ -722,7 +751,7 @@ function openCategoryManager() {
       ${cats.map(c => `
         <div class="flex items-center justify-between px-3 py-2 rounded-xl bg-slate-50 text-sm">
           <span class="font-medium">${esc(c)}</span>
-          ${DEFAULT_CATEGORIES.includes(c) ? `<span class="text-xs text-slate-400">Default</span>` : `<button onclick="removeCustomCategory('${esc(c)}')" class="text-xs font-bold text-red-600">Remove</button>`}
+          <span class="text-xs text-slate-400">Locked</span>
         </div>`).join('')}
     </div>
     <button onclick="closeModal()" class="mt-4 w-full h-10 rounded-xl bg-slate-900 text-white text-sm font-bold">Done</button>
@@ -773,7 +802,7 @@ function openPresetModal(editId) {
       <button onclick="closeModal()" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancel</button>
       <button onclick="savePresetItem(${p ? `'${esc(p.id)}'` : 'null'})" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
     </div>
-    ${p ? `<button onclick="deletePresetItem('${esc(p.id)}')" class="mt-2 w-full h-9 rounded-xl bg-red-50 text-red-600 text-xs font-bold">Delete Preset</button>` : ''}
+    
   `);
 }
 
@@ -866,7 +895,7 @@ function renderExpenses() {
                       ${e.note ? `<div><strong>Note:</strong> ${esc(e.note)}</div>` : ''}
                       <div class="text-[11px] text-slate-400">Entered by ${esc(e.created_by_name)} • ${fmtShortDT(e.created_at)}</div>
                     </div>
-                    ${canEdit() ? `<button onclick="event.stopPropagation();deleteExpense('${e.id}','${esc(e.title)}')" class="px-3 py-1 rounded-lg bg-red-50 text-red-600 font-bold">Delete</button>` : ''}
+                    
                   </div>
                 </td>
               </tr>` : ''}`;
@@ -1227,12 +1256,18 @@ async function openFundContribModal(fundId, resId, defAmt) {
   const ex = state.fundContribs.find(c => c.fund_id === fundId && c.resident_id === resId);
 
   if (ex) {
-    if (await askConfirm(`Remove ${r.wing}-${r.room} (${r.name}) from ${f.title}?`, 'Remove Contribution', 'Remove', true)) {
-      await sb.from('fund_contributions').delete().eq('id', ex.id);
-      await logAudit('Fund', 'DELETE', `${f.title}: ${r.wing}-${r.room}`, ex.amount);
-      await loadData();
-      openFundDetail(fundId);
-    }
+    openModal(`
+      <div class="text-xs font-bold text-emerald-700">${esc(f.title)}</div>
+      <h3 class="font-bold text-lg">${esc(r.wing)}-${esc(r.room)} • ${esc(r.name)}</h3>
+      <div class="space-y-2.5 mt-3 text-sm">
+        <div><label class="text-xs text-slate-500">Amount (₹)</label><input id="fcAmt" type="number" value="${ex.amount}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 font-bold mt-0.5"></div>
+        <div><label class="text-xs text-slate-500">UTR / Ref</label><input id="fcUtr" type="text" value="${esc(ex.utr_number || '')}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 mt-0.5"></div>
+      </div>
+      <div class="grid grid-cols-2 gap-2 mt-4">
+        <button onclick="openFundDetail('${fundId}')" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Back</button>
+        <button onclick="updateFundContrib('${ex.id}','${fundId}','${esc(r.wing)}-${esc(r.room)}','${esc(f.title)}')" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Update</button>
+      </div>
+    `);
     return;
   }
 
@@ -1248,6 +1283,20 @@ async function openFundContribModal(fundId, resId, defAmt) {
       <button onclick="saveFundContrib('${fundId}','${resId}')" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
     </div>
   `);
+}
+
+
+async function updateFundContrib(contribId, fundId, flatLabel, fundTitle) {
+  const amount = Number(document.getElementById('fcAmt').value) || 0;
+  const utr_number = document.getElementById('fcUtr').value.trim();
+  if (!amount) return;
+  if (!(await askConfirm(`Update ${flatLabel} in ${fundTitle} to ${fmtINR(amount)}?`, 'Update', 'Update'))) return;
+  const { error } = await sb.from('fund_contributions').update({ amount, utr_number }).eq('id', contribId);
+  if (error) { showToast(error.message); return; }
+  await logAudit('Fund', 'UPDATE', `${fundTitle}: ${flatLabel}`, amount);
+  showToast('Updated');
+  await loadData();
+  openFundDetail(fundId);
 }
 
 async function saveFundContrib(fundId, resId) {
@@ -1357,13 +1406,33 @@ async function openMailDraftWithPdf() {
   if (!recipients.length) { showToast('Select recipient'); return; }
   const mk = document.getElementById('repMonthPicker').value || currentMonthKey();
   const { doc, filename } = buildPdfDoc('TOTAL', mk);
-  doc.save(filename);
+  const subjectText = document.getElementById('emailSubject').value.trim();
+  const bodyText = document.getElementById('emailBody').value.trim();
 
-  const subject = encodeURIComponent(document.getElementById('emailSubject').value.trim());
-  const body = encodeURIComponent(document.getElementById('emailBody').value.trim());
+  const pdfBlob = doc.output('blob');
+  const pdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
+
+  if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
+    try {
+      await navigator.share({
+        title: subjectText,
+        text: `${bodyText}\n\nBCC: ${recipients.join(', ')}`,
+        files: [pdfFile]
+      });
+      await logAudit('Settings', 'ADD', `Shared PDF report (${mk}) to ${recipients.length}`, null);
+      showToast('Shared with PDF');
+      return;
+    } catch (e) {
+      if (e && e.name === 'AbortError') return;
+    }
+  }
+
+  doc.save(filename);
+  const subject = encodeURIComponent(subjectText);
+  const body = encodeURIComponent(bodyText);
   const bcc = encodeURIComponent(recipients.join(','));
   await logAudit('Settings', 'ADD', `Prepared mail draft (${mk}) for ${recipients.length}`, null);
-  showToast('PDF downloaded — attach in mail');
+  showToast('PDF downloaded — attach it in your mail & click Send');
   window.location.href = `mailto:${encodeURIComponent(currentProfile.email)}?bcc=${bcc}&subject=${subject}&body=${body}`;
 }
 
