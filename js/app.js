@@ -35,11 +35,11 @@ let ui = {
   selectedEmailRecipients: new Set()
 };
 
-const DEFAULT_CATEGORIES = ['Light Bill', 'Water Tanker', 'Repair', 'Other'];
+const DEFAULT_CATEGORIES = ['Regular', 'Irregular'];
 const DEFAULT_PRESETS = [
-  { id: 'p_light', title: 'Electricity Bill', category: 'Light Bill', amount: 0, mode: 'UPI', note: 'Common area electricity' },
-  { id: 'p_tanker', title: 'Water Tanker', category: 'Water Tanker', amount: 1200, mode: 'UPI', note: 'Water tanker delivery' },
-  { id: 'p_motor', title: 'Motor / Pump Repair', category: 'Repair', amount: 500, mode: 'Cash', note: 'Plumbing / pump work' }
+  { id: 'p_light', title: 'Electricity Bill', category: 'Regular', amount: 0, mode: 'UPI', note: 'Common area electricity' },
+  { id: 'p_tanker', title: 'Water Tanker', category: 'Regular', amount: 1200, mode: 'UPI', note: 'Water tanker delivery' },
+  { id: 'p_motor', title: 'Motor / Pump Repair', category: 'Irregular', amount: 500, mode: 'Cash', note: 'Plumbing / pump work' }
 ];
 
 // -------------------- FONT SIZE CONTROL --------------------
@@ -86,10 +86,7 @@ function askConfirm(message, title = 'Confirm', confirmText = 'Confirm', danger 
 
 // -------------------- PRESETS & CATEGORIES --------------------
 function getCategories() {
-  try {
-    const saved = JSON.parse(localStorage.getItem('chamundai_exp_cats') || 'null');
-    return Array.isArray(saved) && saved.length ? saved : DEFAULT_CATEGORIES;
-  } catch { return DEFAULT_CATEGORIES; }
+  return ['Regular', 'Irregular'];
 }
 function saveCategories(list) {
   localStorage.setItem('chamundai_exp_cats', JSON.stringify(list));
@@ -322,7 +319,13 @@ async function handleSignedIn(user) {
 
   const { data: row } = await sb.from('allowed_users').select('*').ilike('email', email).maybeSingle();
   if (!row) {
-    await sb.from('allowed_users').insert({ email, full_name: fullName, role: 'viewer', active: false });
+    const { error: reqErr } = await sb.from('allowed_users').insert({
+      email,
+      full_name: fullName,
+      role: 'viewer',
+      active: false
+    });
+    if (reqErr) console.warn('Pending request insert error:', reqErr.message);
   }
 
   if (!row || !row.active) {
@@ -382,7 +385,7 @@ async function handleSignedIn(user) {
   const fySel = document.getElementById('fySelect');
   const nowY = new Date().getFullYear();
   const curFy = (new Date().getMonth() + 1) >= 4 ? nowY : nowY - 1;
-  fySel.innerHTML = [curFy, curFy - 1, curFy + 1]
+  fySel.innerHTML = [curFy, curFy - 1]
     .map(y => `<option value="${y}">FY ${y}-${String(y + 1).slice(-2)}</option>`)
     .join('');
   fySel.value = String(curFy);
@@ -626,7 +629,7 @@ function renderMaintenance() {
               <td class="px-3 py-2.5 font-bold whitespace-nowrap">
                 <span class="px-1.5 py-0.5 rounded text-xs ${r.wing === 'A' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(r.wing)}-${esc(r.room)}</span>
               </td>
-              <td class="px-3 py-2.5 font-medium text-slate-900">${esc(r.name)}</td>
+              <td class="px-3 py-2.5 text-xs font-medium text-slate-800">${esc(r.name)}</td>
               <td class="px-3 py-2.5">
                 ${p
                   ? `<span class="font-bold text-emerald-700">${fmtINR(p.amount)} ✓</span><div class="text-xs text-slate-500">${esc(p.utr_number || p.payment_mode)}</div>`
@@ -741,13 +744,13 @@ function onPresetClick(id) {
   openExpenseModal(id);
 }
 
-function renderExpenseCategoryFilter() {
-  const cats = getCategories();
-  const sel = document.getElementById('expCatFilter');
-  const prev = sel.value || 'ALL';
-  sel.innerHTML = `<option value="ALL">All Categories</option>` + cats.map(c => `<option value="${esc(c)}">${esc(c)}</option>`).join('');
-  sel.value = cats.includes(prev) ? prev : 'ALL';
+function normalizeExpType(cat) {
+  const c = String(cat || '').toLowerCase();
+  if (c === 'regular' || c.includes('light') || c.includes('tanker') || c.includes('water')) return 'Regular';
+  return 'Irregular';
 }
+
+function renderExpenseCategoryFilter() {}
 
 function renderPresetButtons() {
   const presets = getPresets();
@@ -811,7 +814,7 @@ function openPresetModal(editId) {
     <div class="space-y-2.5 mt-3 text-sm">
       <div><label class="text-xs text-slate-500">Preset Title</label><input id="prTitle" type="text" value="${esc(p?.title || '')}" placeholder="e.g. Water Tanker / Light Bill" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 mt-0.5"></div>
       <div class="grid grid-cols-2 gap-2">
-        <div><label class="text-xs text-slate-500">Category</label><select id="prCat" class="w-full h-10 px-2 rounded-lg border border-slate-200 font-bold bg-white mt-0.5">
+        <div><label class="text-xs text-slate-500">Type</label><select id="prCat" class="w-full h-10 px-2 rounded-lg border border-slate-200 font-bold bg-white mt-0.5">
           ${cats.map(c => `<option value="${esc(c)}" ${p?.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
         </select></div>
         <div><label class="text-xs text-slate-500">Default Amount (₹)</label><input id="prAmt" type="number" value="${p?.amount || 0}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 font-bold mt-0.5"></div>
@@ -875,7 +878,7 @@ function renderExpenses() {
 
   const list = state.expenses.filter(e =>
     e.month_key === mk &&
-    (cat === 'ALL' || e.category === cat) &&
+    (cat === 'ALL' || normalizeExpType(e.category) === cat) &&
     (!q || `${e.title} ${e.note} ${e.ref_number}`.toLowerCase().includes(q))
   );
 
@@ -895,7 +898,7 @@ function renderExpenses() {
         <tr>
           <th class="px-3 py-2.5">Date</th>
           <th class="px-3 py-2.5">Expense</th>
-          <th class="px-3 py-2.5 hidden sm:table-cell">Category</th>
+          <th class="px-3 py-2.5 hidden sm:table-cell">Type</th>
           <th class="px-3 py-2.5 text-right">Amount</th>
         </tr>
       </thead>
@@ -907,7 +910,7 @@ function renderExpenses() {
               <td class="px-3 py-2.5 text-xs text-slate-500 whitespace-nowrap">${fmtDate(e.expense_date)}</td>
               <td class="px-3 py-2.5 font-bold text-slate-900">${esc(e.title)}</td>
               <td class="px-3 py-2.5 hidden sm:table-cell">
-                <span class="px-2 py-0.5 rounded-full text-xs font-bold bg-slate-100 text-slate-700">${esc(e.category)}</span>
+                <span class="px-2 py-0.5 rounded-full text-xs font-bold ${normalizeExpType(e.category) === 'Regular' ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'}">${normalizeExpType(e.category)}</span>
               </td>
               <td class="px-3 py-2.5 text-right font-bold text-red-600 whitespace-nowrap">-${fmtINR(e.amount)}</td>
             </tr>
@@ -940,7 +943,7 @@ function openExpenseModal(presetId) {
     <div class="space-y-2.5 mt-3 text-sm">
       <div class="grid grid-cols-2 gap-2">
         <div><label class="text-xs text-slate-500">Date</label><input id="eDate" type="date" value="${today}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 mt-0.5"></div>
-        <div><label class="text-xs text-slate-500">Category</label><select id="eCat" class="w-full h-10 px-2 rounded-lg border border-slate-200 font-bold bg-white mt-0.5">
+        <div><label class="text-xs text-slate-500">Type</label><select id="eCat" class="w-full h-10 px-2 rounded-lg border border-slate-200 font-bold bg-white mt-0.5">
           ${cats.map(c => `<option value="${esc(c)}" ${p?.category === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
         </select></div>
       </div>
@@ -1470,16 +1473,16 @@ async function openGmailWithPdf() {
 function renderAnalysis() {
   const mk = document.getElementById('anMonthPicker').value || currentMonthKey();
   const mIn = state.payments.filter(p => p.month_key === mk).reduce((a, p) => a + Number(p.amount || 0), 0);
-  const mBills = state.expenses.filter(e => e.month_key === mk && e.category !== 'Water Tanker').reduce((a, e) => a + Number(e.amount || 0), 0);
-  const mTanker = state.expenses.filter(e => e.month_key === mk && e.category === 'Water Tanker').reduce((a, e) => a + Number(e.amount || 0), 0);
+  const mReg = state.expenses.filter(e => e.month_key === mk && normalizeExpType(e.category) === 'Regular').reduce((a, e) => a + Number(e.amount || 0), 0);
+  const mIrreg = state.expenses.filter(e => e.month_key === mk && normalizeExpType(e.category) === 'Irregular').reduce((a, e) => a + Number(e.amount || 0), 0);
   const mSal = state.staffPayments.filter(s => s.month_key === mk).reduce((a, s) => a + Number(s.amount || 0), 0);
-  const mNet = mIn - (mBills + mTanker + mSal);
+  const mNet = mIn - (mReg + mIrreg + mSal);
 
   document.getElementById('anMonthBox').innerHTML = `
-    <div class="p-2.5 rounded-xl bg-emerald-50"><div class="text-xs text-slate-500">Maint.</div><div class="font-bold text-base text-emerald-800">${fmtINR(mIn)}</div></div>
-    <div class="p-2.5 rounded-xl bg-red-50"><div class="text-xs text-slate-500">Bills</div><div class="font-bold text-base text-red-700">${fmtINR(mBills)}</div></div>
-    <div class="p-2.5 rounded-xl bg-slate-100"><div class="text-xs text-slate-500">Tanker</div><div class="font-bold text-base text-slate-800">${fmtINR(mTanker)}</div></div>
-    <div class="p-2.5 rounded-xl bg-amber-50"><div class="text-xs text-slate-500">Salary</div><div class="font-bold text-base text-amber-800">${fmtINR(mSal)}</div></div>
+    <div class="p-2.5 rounded-xl bg-emerald-50"><div class="text-xs text-slate-500">Maintenance</div><div class="font-bold text-base text-emerald-800">${fmtINR(mIn)}</div></div>
+    <div class="p-2.5 rounded-xl bg-amber-50"><div class="text-xs text-slate-500">Staff Salary</div><div class="font-bold text-base text-amber-800">${fmtINR(mSal)}</div></div>
+    <div class="p-2.5 rounded-xl bg-slate-100"><div class="text-xs text-slate-500">Regular Exp.</div><div class="font-bold text-base text-slate-800">${fmtINR(mReg)}</div></div>
+    <div class="p-2.5 rounded-xl bg-red-50"><div class="text-xs text-slate-500">Irregular Exp.</div><div class="font-bold text-base text-red-700">${fmtINR(mIrreg)}</div></div>
     <div class="col-span-2 p-2.5 rounded-xl bg-slate-900 text-white flex justify-between font-bold">
       <span>Net</span><span>${mNet >= 0 ? '+' : ''}${fmtINR(mNet)}</span>
     </div>`;
@@ -1535,7 +1538,7 @@ function renderAnalysis() {
   const catTotals = {};
   const fySet = new Set(months);
   state.expenses.filter(e => fySet.has(e.month_key)).forEach(e => {
-    catTotals[e.category] = (catTotals[e.category] || 0) + Number(e.amount || 0);
+    const k = normalizeExpType(e.category) + ' Exp.'; catTotals[k] = (catTotals[k] || 0) + Number(e.amount || 0);
   });
   const fySalTotal = state.staffPayments.filter(s => fySet.has(s.month_key)).reduce((a, s) => a + Number(s.amount || 0), 0);
   if (fySalTotal > 0) catTotals['Staff Salary'] = fySalTotal;

@@ -187,10 +187,11 @@
 
         <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-2">
           <select id="expMonthPicker" onchange="renderExpenses()" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-slate-50"></select>
-          <div class="flex gap-1.5">
-            <select id="expCatFilter" onchange="renderExpenses()" class="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-white"></select>
-            <button onclick="openCategoryManager()" class="edit-only h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0">Category</button>
-          </div>
+          <select id="expCatFilter" onchange="renderExpenses()" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-white">
+            <option value="ALL">All Types</option>
+            <option value="Regular">Regular</option>
+            <option value="Irregular">Irregular</option>
+          </select>
           <input id="expSearch" type="text" oninput="renderExpenses()" placeholder="Search..." class="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-sm">
         </div>
 
