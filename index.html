@@ -1,0 +1,378 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <title>Chamundai Building — Society Manager</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body class="bg-slate-100 text-slate-900 min-h-screen">
+
+  <!-- BOOT LOADER -->
+  <div id="bootScreen" class="fixed inset-0 z-50 bg-white flex flex-col items-center justify-center p-6 text-center">
+    <div class="w-10 h-10 border-4 border-emerald-700 border-t-transparent rounded-full animate-spin mb-4"></div>
+    <div class="font-heading font-extrabold text-lg text-slate-900">Chamundai Building</div>
+    <div id="bootMsg" class="text-xs text-slate-500 mt-1">Connecting to Society Account...</div>
+  </div>
+
+  <!-- GOOGLE LOGIN SCREEN -->
+  <div id="loginScreen" class="hidden fixed inset-0 z-40 bg-slate-100 flex items-center justify-center p-5">
+    <div class="w-full max-w-sm bg-white rounded-2xl shadow-lg border border-slate-200 p-6 text-center">
+      <div class="w-14 h-14 mx-auto rounded-2xl bg-emerald-700 text-white flex items-center justify-center font-heading font-extrabold text-2xl mb-4">
+        C
+      </div>
+      <h1 class="font-heading font-extrabold text-xl text-slate-900">Chamundai Building</h1>
+      <p class="text-xs text-slate-500 mt-1">Society Maintenance, Expenses &amp; Audit Portal</p>
+
+      <div id="configWarning" class="hidden mt-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-left text-xs text-amber-900">
+        <strong>Setup Pending:</strong> Open <code class="font-mono">js/config.js</code> and paste your Supabase URL &amp; Anon Key.
+      </div>
+
+      <button id="googleLoginBtn" onclick="signInWithGoogle()" class="mt-6 w-full h-12 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-semibold text-sm flex items-center justify-center gap-3 shadow-sm transition">
+        <svg class="w-5 h-5" viewBox="0 0 24 24">
+          <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
+          <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
+          <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
+          <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
+        </svg>
+        Sign in with Google
+      </button>
+
+      <p class="text-[11px] text-slate-400 mt-4 leading-relaxed">
+        Sirf authorized society members hi login kar sakte hain. Har login aur har entry ka timestamp automatically record hota hai.
+      </p>
+    </div>
+  </div>
+
+  <!-- UNAUTHORIZED ACCESS SCREEN -->
+  <div id="blockedScreen" class="hidden fixed inset-0 z-40 bg-slate-100 flex items-center justify-center p-5">
+    <div class="w-full max-w-sm bg-white rounded-2xl shadow-lg border border-red-200 p-6 text-center">
+      <div class="w-12 h-12 mx-auto rounded-full bg-red-100 text-red-600 flex items-center justify-center text-xl font-bold mb-3">!</div>
+      <h2 class="font-heading font-bold text-lg text-slate-900">Access Approval Required</h2>
+      <p class="text-xs text-slate-600 mt-2">
+        Your Google account <strong id="blockedEmail" class="text-slate-900"></strong> is not yet added to Chamundai Society's authorized list.
+      </p>
+      <p class="text-xs text-slate-500 mt-2">Admin se kahein ki is email ko <strong>Users &amp; Access</strong> me add karein.</p>
+      <button onclick="signOut()" class="mt-5 w-full h-11 rounded-xl bg-slate-900 text-white text-sm font-semibold">Sign Out</button>
+    </div>
+  </div>
+
+  <!-- MAIN APP SHELL -->
+  <div id="appShell" class="hidden max-w-md mx-auto min-h-screen bg-slate-50 shadow-sm flex flex-col relative pb-20">
+
+    <!-- TOP HEADER -->
+    <header class="sticky top-0 z-20 bg-emerald-800 text-white px-4 py-3 flex items-center justify-between shadow-sm">
+      <div class="flex items-center gap-3 min-w-0">
+        <button onclick="openSidebar()" class="w-9 h-9 rounded-xl bg-white/10 hover:bg-white/20 flex items-center justify-center shrink-0" aria-label="Menu">
+          <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="min-w-0">
+          <div class="font-heading font-bold text-base leading-tight truncate">Chamundai Building</div>
+          <div id="headerSub" class="text-[11px] text-emerald-100 truncate">Society Account • Live</div>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 shrink-0">
+        <button onclick="refreshAll(true)" class="h-8 px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-xs font-semibold flex items-center gap-1">
+          <span id="syncSpin">↻</span> Sync
+        </button>
+        <img id="userAvatar" src="" alt="" class="w-8 h-8 rounded-full border border-white/40 object-cover hidden">
+      </div>
+    </header>
+
+    <!-- MAIN CONTENT CONTAINER -->
+    <main id="mainContent" class="flex-1 p-3.5 space-y-3.5">
+
+      <!-- VIEW: HOME DASHBOARD -->
+      <section id="view-home" class="space-y-3.5">
+        <!-- Total Society Balance Card -->
+        <div class="bg-gradient-to-br from-emerald-800 to-teal-900 text-white rounded-2xl p-4 shadow-md">
+          <div class="flex items-center justify-between text-xs text-emerald-200">
+            <span class="font-semibold uppercase tracking-wider">Total Society Balance</span>
+            <span id="todayDateBadge" class="bg-white/15 px-2 py-0.5 rounded-full text-[11px]"></span>
+          </div>
+          <div id="totalBalanceVal" class="font-heading font-extrabold text-3xl mt-1.5">₹0</div>
+          <div id="balanceBreakdown" class="text-[11px] text-emerald-100 mt-2 pt-2 border-t border-white/15 flex justify-between">
+            <span>Inflow: ₹0</span>
+            <span>Outflow: ₹0</span>
+          </div>
+        </div>
+
+        <!-- Current Month Maintenance -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2">
+            <div>
+              <div class="text-xs font-bold text-slate-500 uppercase tracking-wide">Current Month Maintenance</div>
+              <div id="curMonthLabel" class="font-heading font-bold text-sm text-slate-900"></div>
+            </div>
+            <span id="curMaintFlats" class="text-xs font-bold px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800">0 / 48 Paid</span>
+          </div>
+          <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden mb-3">
+            <div id="curMaintBar" class="h-full bg-emerald-600 rounded-full transition-all" style="width:0%"></div>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl bg-emerald-50 border border-emerald-100 p-2.5">
+              <div class="text-[11px] font-semibold text-emerald-800">Collected</div>
+              <div id="curMaintCol" class="font-heading font-extrabold text-lg text-emerald-900">₹0</div>
+            </div>
+            <div class="rounded-xl bg-red-50 border border-red-100 p-2.5">
+              <div class="text-[11px] font-semibold text-red-700">Pending</div>
+              <div id="curMaintPen" class="font-heading font-extrabold text-lg text-red-800">₹0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Last Month Auto-Rollover Summary -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm">
+          <div class="flex items-center justify-between mb-2.5">
+            <div>
+              <div class="text-xs font-bold text-slate-500 uppercase tracking-wide">Last Month Summary</div>
+              <div id="lastMonthLabel" class="font-heading font-bold text-sm text-slate-900"></div>
+            </div>
+            <span id="lastMonthNet" class="text-xs font-bold px-2.5 py-1 rounded-full bg-slate-100 text-slate-700">Net: ₹0</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-[11px] text-slate-500 font-semibold">Maintenance In</div>
+              <div id="lastMonthIn" class="font-heading font-bold text-base text-emerald-700 mt-0.5">₹0</div>
+            </div>
+            <div class="rounded-xl bg-slate-50 border border-slate-200 p-2.5">
+              <div class="text-[11px] text-slate-500 font-semibold">Total Expenses</div>
+              <div id="lastMonthOut" class="font-heading font-bold text-base text-red-600 mt-0.5">₹0</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Quick Reports (PDF + A4 Image) -->
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+          <div class="text-xs font-bold text-slate-500 uppercase tracking-wide">Export Current Month Report</div>
+          <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+            <span class="text-sm font-semibold text-slate-800">Paid List</span>
+            <div class="flex gap-2">
+              <button onclick="exportReport('PAID','PDF')" class="px-3 py-1.5 rounded-lg bg-emerald-700 text-white text-xs font-bold">PDF</button>
+              <button onclick="exportReport('PAID','IMG')" class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold">Image</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between py-1.5 border-b border-slate-100">
+            <span class="text-sm font-semibold text-slate-800">Pending List</span>
+            <div class="flex gap-2">
+              <button onclick="exportReport('PENDING','PDF')" class="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold">PDF</button>
+              <button onclick="exportReport('PENDING','IMG')" class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold">Image</button>
+            </div>
+          </div>
+          <div class="flex items-center justify-between pt-1.5">
+            <span class="text-sm font-semibold text-slate-800">Complete Report</span>
+            <div class="flex gap-2">
+              <button onclick="exportReport('TOTAL','PDF')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">PDF</button>
+              <button onclick="exportReport('TOTAL','IMG')" class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-300 text-slate-800 text-xs font-bold">Image</button>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- VIEW: MAINTENANCE -->
+      <section id="view-maintenance" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm space-y-2.5">
+          <div class="flex items-center gap-2">
+            <input id="maintMonthPicker" type="month" onchange="renderMaintenance()" class="flex-1 h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-bold bg-slate-50">
+            <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden text-xs font-bold">
+              <button id="btnViewCards" onclick="setMaintView('cards')" class="px-3 py-1.5 bg-emerald-700 text-white">Cards</button>
+              <button id="btnViewTable" onclick="setMaintView('table')" class="px-3 py-1.5 bg-white text-slate-700">Table</button>
+            </div>
+          </div>
+          <input id="maintSearch" type="text" oninput="renderMaintenance()" placeholder="Search name, room (101), or UTR..." class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">
+          <div class="flex gap-1.5 overflow-x-auto">
+            <button data-wing="ALL" onclick="setMaintWing('ALL')" class="mw-chip px-3 py-1 rounded-full text-xs font-bold bg-slate-900 text-white">All Wings</button>
+            <button data-wing="A" onclick="setMaintWing('A')" class="mw-chip px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">Wing A</button>
+            <button data-wing="B" onclick="setMaintWing('B')" class="mw-chip px-3 py-1 rounded-full text-xs font-bold bg-slate-100 text-slate-700">Wing B</button>
+            <select id="maintStatusFilter" onchange="renderMaintenance()" class="ml-auto px-2 py-1 rounded-full text-xs font-bold border border-slate-300 bg-white">
+              <option value="ALL">All Status</option>
+              <option value="PENDING">Pending</option>
+              <option value="PAID">Paid</option>
+            </select>
+          </div>
+        </div>
+        <div id="maintSummaryStrip" class="text-xs font-bold text-slate-600 px-1"></div>
+        <div id="maintContainer" class="space-y-2"></div>
+      </section>
+
+      <!-- VIEW: EXPENSES & WATER TANKER -->
+      <section id="view-expenses" class="hidden space-y-3">
+        <div class="grid grid-cols-2 gap-2.5">
+          <button onclick="openExpenseModal(false)" class="edit-only h-11 rounded-xl bg-slate-900 text-white text-xs font-bold shadow-sm">+ Add Bill / Expense</button>
+          <button onclick="openExpenseModal(true)" class="edit-only h-11 rounded-xl bg-sky-600 text-white text-xs font-bold shadow-sm">+ Water Tanker</button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-3 border border-slate-200 shadow-sm flex items-center gap-2">
+          <input id="expMonthPicker" type="month" onchange="renderExpenses()" class="flex-1 h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-bold bg-slate-50">
+          <select id="expCatFilter" onchange="renderExpenses()" class="h-9 px-2.5 rounded-lg border border-slate-300 text-xs font-bold bg-white">
+            <option value="ALL">All Categories</option>
+            <option value="Light Bill">Light Bill</option>
+            <option value="Water Tanker">Water Tanker</option>
+            <option value="Repair">Repair</option>
+            <option value="Other">Other</option>
+          </select>
+        </div>
+
+        <div id="expMonthTotal" class="text-xs font-bold text-slate-600 px-1"></div>
+        <div id="expList" class="space-y-2"></div>
+      </section>
+
+      <!-- VIEW: STAFF -->
+      <section id="view-staff" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="font-heading font-bold text-base text-slate-900">Society Staff</div>
+          <button onclick="openAddStaffModal()" class="edit-only px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold shadow-sm">+ Add Staff</button>
+        </div>
+        <div id="staffList" class="space-y-2.5"></div>
+      </section>
+
+      <!-- VIEW: SPECIAL FUNDS (Via Sidebar) -->
+      <section id="view-funds" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="font-heading font-bold text-base text-slate-900">Special Funds</div>
+          <button onclick="openCreateFundModal()" class="edit-only px-3.5 py-2 rounded-xl bg-emerald-700 text-white text-xs font-bold shadow-sm">+ New Fund</button>
+        </div>
+        <div id="fundsList" class="space-y-3"></div>
+      </section>
+
+      <!-- VIEW: FINANCIAL ANALYSIS (Monthly + FY Apr-Mar, Via Sidebar) -->
+      <section id="view-analysis" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="font-heading font-bold text-sm text-slate-900">Monthly Breakdown</div>
+            <input id="anMonthPicker" type="month" onchange="renderAnalysis()" class="h-8 px-2 rounded-lg border border-slate-300 text-xs font-bold">
+          </div>
+          <div id="anMonthBox" class="grid grid-cols-2 gap-2 text-xs"></div>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="flex items-center justify-between">
+            <div class="font-heading font-bold text-sm text-slate-900">Financial Year (Apr–Mar)</div>
+            <select id="fySelect" onchange="renderAnalysis()" class="h-8 px-2 rounded-lg border border-slate-300 text-xs font-bold bg-white"></select>
+          </div>
+          <div id="fySummaryBox" class="grid grid-cols-3 gap-2 text-center text-xs"></div>
+          <div id="fyTableWrap" class="overflow-x-auto"></div>
+        </div>
+      </section>
+
+      <!-- VIEW: ACTIVITY & LOGIN AUDIT LOG (Via Sidebar) -->
+      <section id="view-audit" class="hidden space-y-3">
+        <div class="flex items-center justify-between">
+          <div class="font-heading font-bold text-base text-slate-900">Activity &amp; Login Log</div>
+          <div class="inline-flex rounded-lg border border-slate-300 overflow-hidden text-xs font-bold">
+            <button id="btnAuditEntries" onclick="setAuditTab('entries')" class="px-3 py-1.5 bg-slate-900 text-white">Entries</button>
+            <button id="btnAuditLogins" onclick="setAuditTab('logins')" class="px-3 py-1.5 bg-white text-slate-700">Logins</button>
+          </div>
+        </div>
+        <div id="auditList" class="space-y-2"></div>
+      </section>
+
+      <!-- VIEW: USERS & ACCESS (Admin Only, Via Sidebar) -->
+      <section id="view-users" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+          <div class="font-heading font-bold text-sm text-slate-900">Authorize Google Account</div>
+          <input id="newUserEmail" type="email" placeholder="member@gmail.com" class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">
+          <div class="grid grid-cols-2 gap-2">
+            <input id="newUserName" type="text" placeholder="Full Name" class="h-9 px-3 rounded-lg border border-slate-300 text-xs">
+            <select id="newUserRole" class="h-9 px-2 rounded-lg border border-slate-300 text-xs font-bold bg-white">
+              <option value="editor">Editor (Can Add/Edit)</option>
+              <option value="admin">Admin (Full Control)</option>
+              <option value="viewer">Viewer (Read Only)</option>
+            </select>
+          </div>
+          <button onclick="addAllowedUser()" class="w-full h-9 rounded-lg bg-emerald-700 text-white text-xs font-bold">+ Grant Access</button>
+        </div>
+        <div id="usersList" class="space-y-2"></div>
+      </section>
+
+      <!-- VIEW: SETTINGS & RESIDENT EMAILS (Via Sidebar) -->
+      <section id="view-settings" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+          <div class="font-heading font-bold text-sm text-slate-900">Society Settings</div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <div>
+              <label class="text-[11px] font-semibold text-slate-500">Opening Balance (₹)</label>
+              <input id="setOpeningBal" type="number" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm font-bold mt-1">
+            </div>
+            <div>
+              <label class="text-[11px] font-semibold text-slate-500">Monthly Rate (₹)</label>
+              <input id="setMonthlyRate" type="number" class="w-full h-9 px-2.5 rounded-lg border border-slate-300 text-sm font-bold mt-1">
+            </div>
+          </div>
+          <button onclick="saveSocietySettings()" class="edit-only w-full h-10 rounded-xl bg-emerald-700 text-white text-xs font-bold">Save Settings</button>
+        </div>
+
+        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+          <div class="flex items-center justify-between">
+            <div class="font-heading font-bold text-sm text-slate-900">Resident Directory &amp; Emails</div>
+            <span class="text-[11px] text-slate-500">Tap to edit</span>
+          </div>
+          <input id="resEmailSearch" type="text" oninput="renderSettingsResidents()" placeholder="Search flat or name..." class="w-full h-9 px-3 rounded-lg border border-slate-300 text-xs">
+          <div id="settingsResList" class="space-y-1.5 max-h-96 overflow-y-auto"></div>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- BOTTOM NAVIGATION -->
+    <nav class="fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-md z-20 bg-white border-t border-slate-200 grid grid-cols-4 bottom-nav-safe">
+      <button onclick="showView('home')" data-nav="home" class="bnav-btn py-2.5 flex flex-col items-center gap-0.5 text-emerald-700 font-bold text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6"/></svg>
+        Home
+      </button>
+      <button onclick="showView('maintenance')" data-nav="maintenance" class="bnav-btn py-2.5 flex flex-col items-center gap-0.5 text-slate-500 font-semibold text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+        Maint.
+      </button>
+      <button onclick="showView('expenses')" data-nav="expenses" class="bnav-btn py-2.5 flex flex-col items-center gap-0.5 text-slate-500 font-semibold text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
+        Expenses
+      </button>
+      <button onclick="showView('staff')" data-nav="staff" class="bnav-btn py-2.5 flex flex-col items-center gap-0.5 text-slate-500 font-semibold text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+        Staff
+      </button>
+    </nav>
+  </div>
+
+  <!-- SLIDE-OVER SIDEBAR MENU -->
+  <div id="sidebarOverlay" onclick="closeSidebar()" class="hidden fixed inset-0 z-40 bg-slate-900/50 drawer-backdrop">
+    <aside onclick="event.stopPropagation()" class="w-72 max-w-[82vw] h-full bg-white shadow-xl flex flex-col">
+      <div class="p-4 bg-emerald-800 text-white">
+        <div class="font-heading font-bold text-base">Chamundai Building</div>
+        <div id="sideUserInfo" class="text-xs text-emerald-100 mt-1 truncate"></div>
+        <span id="sideRoleBadge" class="inline-block mt-1.5 text-[10px] uppercase font-bold px-2 py-0.5 rounded-full bg-white/20"></span>
+      </div>
+      <div class="flex-1 p-3 space-y-1 overflow-y-auto text-sm font-semibold text-slate-700">
+        <button onclick="navFromSide('home')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Home Dashboard</button>
+        <button onclick="navFromSide('analysis')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Monthly &amp; FY Analysis</button>
+        <button onclick="navFromSide('funds')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Special Funds (Gate / Boring)</button>
+        <button onclick="navFromSide('audit')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Activity &amp; Login Log</button>
+        <button id="sideUsersBtn" onclick="navFromSide('users')" class="hidden w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Users &amp; Access (Admin)</button>
+        <button onclick="navFromSide('settings')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Settings &amp; Resident Emails</button>
+      </div>
+      <div class="p-3 border-t border-slate-200">
+        <button onclick="signOut()" class="w-full h-10 rounded-xl bg-red-50 text-red-700 text-xs font-bold">Sign Out</button>
+      </div>
+    </aside>
+  </div>
+
+  <!-- GENERIC MODAL CONTAINER -->
+  <div id="modalOverlay" onclick="closeModal()" class="hidden fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
+    <div id="modalCard" onclick="event.stopPropagation()" class="w-full max-w-sm bg-white rounded-2xl shadow-xl p-5 max-h-[88vh] overflow-y-auto"></div>
+  </div>
+
+  <!-- TOAST -->
+  <div id="toast" class="toast-pill pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-50 bg-slate-900 text-white text-xs font-semibold px-4 py-2.5 rounded-full shadow-lg opacity-0 translate-y-2"></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
