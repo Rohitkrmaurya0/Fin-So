@@ -3,6 +3,10 @@
   -webkit-tap-highlight-color: transparent;
 }
 
+html {
+  font-size: 16px;
+}
+
 body {
   font-family: 'Roboto', system-ui, -apple-system, sans-serif;
   background: #f1f5f9;
