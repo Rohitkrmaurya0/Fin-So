@@ -1,9 +1,3 @@
 {
-  "cleanUrls": true,
-  "rewrites": [
-    {
-      "source": "/((?!js/|css/|assets/|favicon\.ico).*)",
-      "destination": "/index.html"
-    }
-  ]
+  "cleanUrls": true
 }
