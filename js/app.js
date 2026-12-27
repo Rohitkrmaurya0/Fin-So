@@ -1633,18 +1633,108 @@ function renderUsers() {
       </div>
     </div>`).join('');
 
-  document.getElementById('usersList').innerHTML = active.map(u => `
-    <div class="bg-white rounded-xl px-3 py-2.5 border border-slate-200 flex items-center justify-between text-xs">
+  const superAdmin = [...state.allowedUsers]
+    .filter(u => u.role === 'admin')
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0];
+
+  document.getElementById('usersList').innerHTML = active.map(u => {
+    const isPrimary = superAdmin && u.id === superAdmin.id;
+    return `
+    <div
+      oncontextmenu="event.preventDefault(); openEditUserModal('${u.id}');"
+      ontouchstart="onUserTouchStart('${u.id}')"
+      ontouchend="onUserTouchEnd()"
+      ontouchmove="onUserTouchEnd()"
+      class="bg-white rounded-xl px-3 py-2.5 border border-slate-200 flex items-center justify-between gap-2 text-xs select-none">
       <div class="min-w-0">
         <div class="font-bold text-slate-900 text-sm truncate">${u.role === 'admin' ? '★ ' : ''}${esc(u.full_name || u.email)}</div>
         <div class="text-xs text-slate-500 truncate">${esc(u.email)}</div>
       </div>
-      <div class="flex items-center gap-2 shrink-0">
-        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase bg-emerald-50 text-emerald-800">${esc(u.role)}</span>
+      <div class="flex items-center gap-1.5 shrink-0 flex-wrap justify-end">
+        <span class="px-2 py-0.5 rounded-full text-[11px] font-bold uppercase bg-emerald-50 text-emerald-800">${esc(u.role === 'editor' ? 'member' : u.role)}</span>
         ${u.role !== 'admin' ? `<button onclick="toggleMailPerm('${u.id}','${esc(u.email)}',${!u.can_send_reports})" class="px-2 py-0.5 rounded-lg text-[11px] font-bold ${u.can_send_reports ? 'bg-emerald-800 text-white' : 'bg-slate-100 text-slate-600'}">Mail: ${u.can_send_reports ? 'ON' : 'OFF'}</button>` : ''}
-        ${u.email.toLowerCase() !== currentProfile.email ? `<button onclick="removeAllowedUser('${u.id}','${esc(u.email)}')" class="text-red-600 font-bold text-xs">Remove</button>` : ''}
+        <button onclick="openEditUserModal('${u.id}')" class="px-2 py-0.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 font-bold text-[11px]">Edit</button>
+        ${!isPrimary && u.email.toLowerCase() !== currentProfile.email ? `<button onclick="removeAllowedUser('${u.id}','${esc(u.email)}')" class="text-red-600 font-bold text-xs pl-0.5">Remove</button>` : ''}
       </div>
-    </div>`).join('');
+    </div>`;
+  }).join('');
+}
+
+let _userHoldTimer = null;
+function onUserTouchStart(id) {
+  clearTimeout(_userHoldTimer);
+  _userHoldTimer = setTimeout(() => {
+    if (isAdmin()) openEditUserModal(id);
+  }, 500);
+}
+function onUserTouchEnd() {
+  clearTimeout(_userHoldTimer);
+}
+
+function openEditUserModal(id) {
+  if (!isAdmin()) return;
+  const u = state.allowedUsers.find(x => x.id === id);
+  if (!u) return;
+  const superAdmin = [...state.allowedUsers]
+    .filter(x => x.role === 'admin')
+    .sort((a, b) => String(a.created_at).localeCompare(String(b.created_at)))[0];
+  const isPrimary = superAdmin && u.id === superAdmin.id;
+
+  openModal(`
+    <div class="text-xs font-bold text-emerald-700">${isPrimary ? '★ Primary Admin' : 'User Access'}</div>
+    <h3 class="font-bold text-lg text-slate-900 mt-0.5">Edit User</h3>
+    <div class="text-xs text-slate-500 mb-3 break-all">${esc(u.email)}</div>
+    <div class="space-y-2.5 text-sm">
+      <div>
+        <label class="text-xs text-slate-500">Full Name</label>
+        <input id="euName" type="text" value="${esc(u.full_name || '')}" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5">
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">Role</label>
+        ${isPrimary
+          ? `<input type="text" value="Admin (Locked)" disabled class="w-full h-10 px-3 rounded-xl border border-slate-200 bg-slate-100 text-slate-500 font-bold mt-0.5">`
+          : `<select id="euRole" class="w-full h-10 px-2.5 rounded-xl border border-slate-200 font-bold bg-white mt-0.5">
+              <option value="editor" ${u.role === 'editor' ? 'selected' : ''}>Member (Edit)</option>
+              <option value="viewer" ${u.role === 'viewer' ? 'selected' : ''}>Viewer (Read Only)</option>
+            </select>`}
+      </div>
+      ${!isPrimary ? `
+      <label class="flex items-center gap-2 pt-1 text-sm font-medium text-slate-800">
+        <input id="euMail" type="checkbox" ${u.can_send_reports ? 'checked' : ''} class="w-4 h-4 accent-emerald-800"> Allow Report Mail
+      </label>` : ''}
+    </div>
+    <div class="grid grid-cols-2 gap-2 mt-5">
+      <button onclick="closeModal()" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancel</button>
+      <button onclick="saveEditedUser('${u.id}', ${isPrimary})" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
+    </div>
+  `);
+}
+
+async function saveEditedUser(id, isPrimary) {
+  if (!isAdmin()) return;
+  const u = state.allowedUsers.find(x => x.id === id);
+  if (!u) return;
+  const full_name = document.getElementById('euName').value.trim() || u.full_name || u.email.split('@')[0];
+  const payload = { full_name };
+  if (!isPrimary) {
+    payload.role = document.getElementById('euRole').value;
+    payload.can_send_reports = document.getElementById('euMail').checked;
+  }
+
+  if (!(await askConfirm(`Update details for ${u.email}?`, 'Update User', 'Save'))) return;
+
+  let { error } = await sb.from('allowed_users').update(payload).eq('id', id);
+  if (error && String(error.message || '').includes('can_send_reports')) {
+    delete payload.can_send_reports;
+    const retry = await sb.from('allowed_users').update(payload).eq('id', id);
+    error = retry.error;
+    if (!error) showToast('Updated (run SQL to enable Mail toggle)');
+  }
+  if (error) { showToast(error.message); return; }
+  await logAudit('Access', 'UPDATE', `Updated user ${u.email} (${payload.role || u.role})`, null);
+  closeModal();
+  showToast('User updated');
+  await loadData();
 }
 
 async function approveUser(id, email, role) {
@@ -1659,7 +1749,14 @@ async function approveUser(id, email, role) {
 async function toggleMailPerm(id, email, allow) {
   if (!isAdmin()) return;
   const { error } = await sb.from('allowed_users').update({ can_send_reports: allow }).eq('id', id);
-  if (error) { showToast(error.message); return; }
+  if (error) {
+    if (String(error.message || '').includes('can_send_reports')) {
+      showToast('Run the SQL query to add can_send_reports column first');
+    } else {
+      showToast(error.message);
+    }
+    return;
+  }
   await logAudit('Access', 'UPDATE', `Mail permission ${allow ? 'ON' : 'OFF'} for ${email}`, null);
   showToast(allow ? 'Mail access enabled' : 'Mail access disabled');
   await loadData();
