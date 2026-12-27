@@ -154,6 +154,12 @@ async function initApp() {
   const cfg = window.APP_CONFIG || {};
   sb = window.supabase.createClient(cfg.SUPABASE_URL, cfg.SUPABASE_ANON_KEY);
 
+  sb.auth.onAuthStateChange(async (event, session) => {
+    if (event === 'SIGNED_IN' && session && !currentProfile) {
+      await handleSignedIn(session.user);
+    }
+  });
+
   const { data: { session } } = await sb.auth.getSession();
   if (!session) {
     document.getElementById('bootScreen').classList.add('hidden');
@@ -167,7 +173,7 @@ async function signInWithGoogle() {
   if (!sb) return;
   const { error } = await sb.auth.signInWithOAuth({
     provider: 'google',
-    options: { redirectTo: window.location.origin + '/#/home' }
+    options: { redirectTo: window.location.origin }
   });
   if (error) showToast(error.message);
 }
