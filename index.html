@@ -3,17 +3,21 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#065f46">
   <title>FinSo</title>
+  <link rel="icon" type="image/svg+xml" href="/favicon.svg">
+  <link rel="manifest" href="/manifest.json">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;500;700;900&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"></script>
   <link rel="stylesheet" href="/css/styles.css">
 </head>
-<body class="bg-slate-100 text-slate-900 min-h-screen">
+<body class="bg-slate-50 text-slate-900 min-h-screen">
 
   <!-- BOOT -->
   <div id="bootScreen" class="fixed inset-0 z-50 bg-white flex flex-col items-center justify-center p-6">
@@ -22,27 +26,27 @@
   </div>
 
   <!-- LOGIN -->
-  <div id="loginScreen" class="hidden fixed inset-0 z-40 bg-slate-100 flex items-center justify-center p-5">
-    <div class="w-full max-w-sm bg-white rounded-2xl shadow-md border border-slate-200 p-6 text-center">
-      <div id="loginBrandIcon" class="w-12 h-12 mx-auto rounded-xl bg-emerald-800 text-white flex items-center justify-center font-black text-xl mb-3 overflow-hidden">C</div>
-      <h1 id="loginBrandTitle" class="font-bold text-xl text-slate-900">FinSo</h1>
-      <p class="text-sm text-slate-500 mt-0.5">Society Finance</p>
-      <button onclick="signInWithGoogle()" class="mt-5 w-full h-12 rounded-xl bg-slate-900 hover:bg-slate-800 text-white font-medium text-sm flex items-center justify-center gap-2.5 transition">
+  <div id="loginScreen" class="hidden fixed inset-0 z-40 bg-slate-50 flex items-center justify-center p-5">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-sm border border-slate-200/80 p-7 text-center">
+      <div id="loginBrandIcon" class="w-14 h-14 mx-auto rounded-2xl bg-emerald-800 text-white flex items-center justify-center font-black text-2xl mb-4 overflow-hidden shadow-sm">C</div>
+      <h1 id="loginBrandTitle" class="font-bold text-xl text-slate-900 tracking-tight">FinSo</h1>
+      <p class="text-sm text-slate-500 mt-1">Society Finance</p>
+      <button onclick="signInWithGoogle()" class="mt-6 w-full h-12 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-medium text-sm flex items-center justify-center gap-2.5 transition">
         <svg class="w-4 h-4" viewBox="0 0 24 24">
           <path fill="#EA4335" d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z"/>
           <path fill="#4285F4" d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z"/>
           <path fill="#FBBC05" d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z"/>
           <path fill="#34A853" d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z"/>
         </svg>
-        Google
+        Continue with Google
       </button>
     </div>
   </div>
 
   <!-- PENDING ADMIN APPROVAL -->
-  <div id="blockedScreen" class="hidden fixed inset-0 z-40 bg-slate-100 flex items-center justify-center p-5">
-    <div class="w-full max-w-sm bg-white rounded-2xl shadow-md border border-amber-200 p-6 text-center">
-      <div class="w-11 h-11 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-lg font-bold mb-3">!</div>
+  <div id="blockedScreen" class="hidden fixed inset-0 z-40 bg-slate-50 flex items-center justify-center p-5">
+    <div class="w-full max-w-sm bg-white rounded-3xl shadow-sm border border-amber-200 p-6 text-center">
+      <div class="w-12 h-12 mx-auto rounded-full bg-amber-100 text-amber-700 flex items-center justify-center text-lg font-bold mb-3">!</div>
       <h2 class="font-bold text-base text-slate-900">Approval Pending</h2>
       <p class="text-sm text-slate-700 font-bold mt-2 break-all" id="blockedEmail"></p>
       <p class="text-xs text-slate-500 mt-1.5">Admin approval is required before access.</p>
@@ -54,22 +58,23 @@
   </div>
 
   <!-- APP SHELL -->
-  <div id="appShell" class="hidden min-h-screen flex flex-col bg-slate-100 pb-16 md:pb-0">
+  <div id="appShell" class="hidden min-h-screen flex flex-col bg-slate-50 pb-20 md:pb-6">
 
     <!-- TOP BAR -->
     <header class="sticky top-0 z-30 bg-emerald-800 text-white shadow-sm">
-      <div class="max-w-5xl mx-auto px-3.5 h-14 flex items-center justify-between gap-3">
-        <button onclick="navigate('home')" class="flex items-center gap-2 text-left min-w-0">
-          <div id="headerBrandIcon" class="w-8 h-8 rounded-lg bg-white/15 flex items-center justify-center font-black text-sm shrink-0 overflow-hidden">C</div>
+      <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
+        <button onclick="navigate('home')" class="flex items-center gap-2.5 text-left min-w-0">
+          <div id="headerBrandIcon" class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center font-black text-sm shrink-0 overflow-hidden">C</div>
           <span id="headerBrandTitle" class="font-bold text-base tracking-tight truncate">FinSo</span>
         </button>
 
-        <!-- Desktop Compact Tabs (1-word) -->
+        <!-- Desktop Nav -->
         <nav class="hidden md:flex items-center gap-1 text-sm font-medium">
           <button onclick="navigate('home')" data-dnav="home" class="dnav-btn px-3 py-1.5 rounded-lg bg-white/20 text-white">Home</button>
           <button onclick="navigate('maintenance')" data-dnav="maintenance" class="dnav-btn px-3 py-1.5 rounded-lg text-emerald-100 hover:bg-white/10">Ledger</button>
           <button onclick="navigate('expenses')" data-dnav="expenses" class="dnav-btn px-3 py-1.5 rounded-lg text-emerald-100 hover:bg-white/10">Expenses</button>
           <button onclick="navigate('staff')" data-dnav="staff" class="dnav-btn px-3 py-1.5 rounded-lg text-emerald-100 hover:bg-white/10">Staff</button>
+          <button onclick="navigate('analysis')" data-dnav="analysis" class="dnav-btn px-3 py-1.5 rounded-lg text-emerald-100 hover:bg-white/10">Analysis</button>
           <button onclick="navigate('funds')" data-dnav="funds" class="dnav-btn px-3 py-1.5 rounded-lg text-emerald-100 hover:bg-white/10">Funds</button>
           <button onclick="navigate('reports')" data-dnav="reports" class="dnav-btn px-3 py-1.5 rounded-lg text-emerald-100 hover:bg-white/10">Reports</button>
         </nav>
@@ -85,70 +90,64 @@
     </header>
 
     <!-- MAIN -->
-    <main class="flex-1 w-full max-w-5xl mx-auto p-3 md:p-5">
+    <main class="flex-1 w-full max-w-5xl mx-auto p-3.5 md:p-5">
 
-      <!-- HOME -->
-      <section id="view-home" class="space-y-3">
-        <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <div class="bg-gradient-to-br from-emerald-800 to-teal-900 text-white rounded-2xl p-4 shadow-sm flex flex-col justify-between">
-            <div class="flex items-center justify-between text-xs text-emerald-200">
+      <!-- HOME (Clean, Focused, Visual) -->
+      <section id="view-home" class="space-y-3.5">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <!-- Hero Balance -->
+          <div class="bg-gradient-to-br from-emerald-800 via-emerald-900 to-teal-950 text-white rounded-3xl p-5 shadow-sm flex flex-col justify-between">
+            <div class="flex items-center justify-between text-xs text-emerald-200/90">
               <span class="font-medium uppercase tracking-wider">Balance</span>
-              <span id="todayDateBadge" class="bg-white/15 px-2 py-0.5 rounded-full"></span>
+              <span id="todayDateBadge" class="bg-white/15 px-2.5 py-0.5 rounded-full"></span>
             </div>
-            <div id="totalBalanceVal" class="font-black text-3xl mt-1.5 tracking-tight">₹0</div>
-            <div id="balanceBreakdown" class="text-xs text-emerald-100 mt-2.5 pt-2 border-t border-white/15 flex justify-between">
+            <div id="totalBalanceVal" class="font-black text-3xl sm:text-4xl mt-2 tracking-tight">₹0</div>
+            <div id="balanceBreakdown" class="text-xs text-emerald-100 mt-4 pt-3 border-t border-white/15 flex justify-between font-medium">
               <span>In: ₹0</span>
               <span>Out: ₹0</span>
             </div>
           </div>
 
-          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex flex-col justify-between">
+          <!-- Current Month Pulse -->
+          <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-sm flex flex-col justify-between">
             <div class="flex items-center justify-between">
-              <div id="curMonthLabel" class="font-bold text-sm text-slate-900"></div>
-              <span id="curMaintFlats" class="text-xs font-bold px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800">0/48</span>
+              <div id="curMonthLabel" class="font-bold text-base text-slate-900"></div>
+              <span id="curMaintFlats" class="text-xs font-bold px-2.5 py-0.5 rounded-full bg-emerald-50 text-emerald-800">0/48</span>
             </div>
-            <div class="w-full h-1.5 bg-slate-100 rounded-full overflow-hidden my-2">
+            <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden my-3">
               <div id="curMaintBar" class="h-full bg-emerald-700 rounded-full transition-all" style="width:0%"></div>
             </div>
-            <div class="grid grid-cols-3 gap-1.5 text-center">
-              <div onclick="navigate('maintenance')" class="rounded-xl bg-emerald-50 p-2 cursor-pointer">
-                <div class="text-[11px] text-emerald-700 font-medium">Paid</div>
-                <div id="curMaintCol" class="font-bold text-sm text-emerald-900">₹0</div>
+            <div class="grid grid-cols-3 gap-2 text-center">
+              <div onclick="navigate('maintenance')" class="rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/70 p-2.5 cursor-pointer transition">
+                <div class="text-xs text-emerald-700 font-medium">Paid</div>
+                <div id="curMaintCol" class="font-bold text-sm text-emerald-950 mt-0.5">₹0</div>
               </div>
-              <div onclick="navigate('maintenance')" class="rounded-xl bg-red-50 p-2 cursor-pointer">
-                <div class="text-[11px] text-red-600 font-medium">Due</div>
-                <div id="curMaintPen" class="font-bold text-sm text-red-700">₹0</div>
+              <div onclick="navigate('maintenance')" class="rounded-2xl bg-red-50/80 hover:bg-red-100/70 p-2.5 cursor-pointer transition">
+                <div class="text-xs text-red-600 font-medium">Due</div>
+                <div id="curMaintPen" class="font-bold text-sm text-red-800 mt-0.5">₹0</div>
               </div>
-              <div onclick="navigate('expenses')" class="rounded-xl bg-slate-100 p-2 cursor-pointer hover:bg-slate-200 transition">
-                <div class="text-[11px] text-slate-600 font-medium">Expenses</div>
-                <div id="curMonthExp" class="font-bold text-sm text-slate-900">₹0</div>
-              </div>
-            </div>
-          </div>
-
-          <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm flex flex-col justify-between">
-            <div class="flex items-center justify-between mb-2">
-              <div id="lastMonthLabel" class="font-bold text-sm text-slate-900"></div>
-              <span id="lastMonthNet" class="text-xs font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-700">Net: ₹0</span>
-            </div>
-            <div class="grid grid-cols-2 gap-2">
-              <div class="rounded-xl bg-slate-50 border border-slate-100 p-2">
-                <div class="text-xs text-slate-500">In</div>
-                <div id="lastMonthIn" class="font-bold text-sm text-emerald-700">₹0</div>
-              </div>
-              <div class="rounded-xl bg-slate-50 border border-slate-100 p-2">
-                <div class="text-xs text-slate-500">Out</div>
-                <div id="lastMonthOut" class="font-bold text-sm text-red-600">₹0</div>
+              <div onclick="navigate('expenses')" class="rounded-2xl bg-slate-100 hover:bg-slate-200/80 p-2.5 cursor-pointer transition">
+                <div class="text-xs text-slate-600 font-medium">Expenses</div>
+                <div id="curMonthExp" class="font-bold text-sm text-slate-900 mt-0.5">₹0</div>
               </div>
             </div>
-            <button onclick="navigate('reports')" class="mt-2.5 w-full h-9 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">
-              Reports →
-            </button>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl p-3.5 border border-slate-200 shadow-sm">
-          <div class="flex items-center justify-between mb-2">
+        <!-- 6-Month Cashflow Chart -->
+        <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between mb-3">
+            <div class="font-bold text-sm text-slate-900">Cashflow</div>
+            <button onclick="navigate('analysis')" class="text-xs font-bold text-emerald-700">Analysis →</button>
+          </div>
+          <div class="h-44 sm:h-52 w-full">
+            <canvas id="homeCashflowChart"></canvas>
+          </div>
+        </div>
+
+        <!-- Active Funds -->
+        <div id="homeFundsCard" class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
+          <div class="flex items-center justify-between mb-2.5">
             <div class="font-bold text-sm text-slate-900">Funds</div>
             <button onclick="navigate('funds')" class="text-xs font-bold text-emerald-700">All →</button>
           </div>
@@ -156,16 +155,16 @@
         </div>
       </section>
 
-      <!-- MAINTENANCE / LEDGER -->
-      <section id="view-maintenance" class="hidden space-y-2.5">
-        <div class="bg-white rounded-2xl p-2.5 border border-slate-200 shadow-sm flex flex-col md:flex-row md:items-center gap-2">
-          <select id="maintMonthPicker" onchange="renderMaintenance()" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-slate-50"></select>
-          <input id="maintSearch" type="text" oninput="renderMaintenance()" placeholder="Search..." class="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-sm">
+      <!-- LEDGER -->
+      <section id="view-maintenance" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex flex-col md:flex-row md:items-center gap-2">
+          <select id="maintMonthPicker" onchange="renderMaintenance()" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-slate-50"></select>
+          <input id="maintSearch" type="text" oninput="renderMaintenance()" placeholder="Search flat, name, UTR..." class="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-sm">
           <div class="flex items-center gap-1.5">
-            <button data-wing="ALL" onclick="setMaintWing('ALL')" class="mw-chip px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-900 text-white">All</button>
-            <button data-wing="A" onclick="setMaintWing('A')" class="mw-chip px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">A</button>
-            <button data-wing="B" onclick="setMaintWing('B')" class="mw-chip px-3 py-1.5 rounded-lg text-xs font-bold bg-slate-100 text-slate-700">B</button>
-            <select id="maintStatusFilter" onchange="renderMaintenance()" class="h-8 px-2 rounded-lg text-xs font-bold border border-slate-200 bg-white">
+            <button data-wing="ALL" onclick="setMaintWing('ALL')" class="mw-chip px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-900 text-white">All</button>
+            <button data-wing="A" onclick="setMaintWing('A')" class="mw-chip px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">A</button>
+            <button data-wing="B" onclick="setMaintWing('B')" class="mw-chip px-3 py-1.5 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">B</button>
+            <select id="maintStatusFilter" onchange="renderMaintenance()" class="h-8 px-2.5 rounded-xl text-xs font-bold border border-slate-200 bg-white">
               <option value="ALL">All</option>
               <option value="PENDING">Due</option>
               <option value="PAID">Paid</option>
@@ -173,85 +172,125 @@
           </div>
         </div>
         <div id="maintSummaryStrip" class="text-xs font-bold text-slate-500 px-1"></div>
-        <div id="maintTableWrap" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto"></div>
+        <div id="maintTableWrap" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto"></div>
       </section>
 
       <!-- EXPENSES -->
-      <section id="view-expenses" class="hidden space-y-2.5">
-        <div class="bg-white rounded-2xl p-2.5 border border-slate-200 shadow-sm flex items-center gap-2">
+      <section id="view-expenses" class="hidden space-y-3">
+        <div class="bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-sm flex items-center gap-2">
           <div id="presetButtonsWrap" class="flex-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar py-0.5"></div>
           <div class="flex gap-1.5 edit-only shrink-0">
-            <button onclick="openPresetModal(null)" class="px-2.5 py-1.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold">Preset</button>
-            <button onclick="openExpenseModal(null)" class="px-3 py-1.5 rounded-lg bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold">+ Add</button>
+            <button onclick="openPresetModal(null)" class="px-2.5 py-2 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold whitespace-nowrap">Preset</button>
+            <button onclick="openExpenseModal(null)" class="px-3.5 py-2 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold whitespace-nowrap">+ Add</button>
           </div>
         </div>
 
-        <div class="bg-white rounded-2xl p-2.5 border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-2">
-          <select id="expMonthPicker" onchange="renderExpenses()" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-slate-50"></select>
+        <div class="bg-white rounded-2xl p-3 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-2">
+          <select id="expMonthPicker" onchange="renderExpenses()" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-slate-50"></select>
           <div class="flex gap-1.5">
-            <select id="expCatFilter" onchange="renderExpenses()" class="flex-1 h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-white"></select>
-            <button onclick="openCategoryManager()" class="edit-only h-9 px-2.5 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0">Category</button>
+            <select id="expCatFilter" onchange="renderExpenses()" class="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-white"></select>
+            <button onclick="openCategoryManager()" class="edit-only h-10 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold shrink-0">Category</button>
           </div>
-          <input id="expSearch" type="text" oninput="renderExpenses()" placeholder="Search..." class="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-sm">
+          <input id="expSearch" type="text" oninput="renderExpenses()" placeholder="Search..." class="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-sm">
         </div>
 
         <div id="expMonthTotal" class="text-xs font-bold text-slate-500 px-1"></div>
-        <div id="expTableWrap" class="bg-white rounded-2xl border border-slate-200 shadow-sm overflow-x-auto"></div>
+        <div id="expTableWrap" class="bg-white rounded-2xl border border-slate-200/80 shadow-sm overflow-x-auto"></div>
       </section>
 
       <!-- STAFF -->
-      <section id="view-staff" class="hidden space-y-2.5">
+      <section id="view-staff" class="hidden space-y-3">
         <div class="flex items-center justify-between">
           <div class="font-bold text-base text-slate-900">Staff</div>
-          <button onclick="openAddStaffModal()" class="edit-only px-3.5 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold">+ Add</button>
+          <button onclick="openAddStaffModal()" class="edit-only px-4 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold">+ Add</button>
         </div>
-        <div id="staffList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5"></div>
+        <div id="staffList" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3"></div>
+      </section>
+
+      <!-- ANALYSIS (5th Bottom Tab — FY Charts + Breakdown) -->
+      <section id="view-analysis" class="hidden space-y-3.5">
+        <div class="flex items-center justify-between">
+          <div class="font-bold text-base text-slate-900">Analysis</div>
+          <select id="fySelect" onchange="renderAnalysis()" class="h-9 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-white shadow-sm"></select>
+        </div>
+
+        <div id="fySummaryBox" class="grid grid-cols-3 gap-2.5 text-center"></div>
+
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3.5">
+          <div class="md:col-span-2 bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="font-bold text-sm text-slate-900 mb-3">FY Income vs Expense</div>
+            <div class="h-52 w-full">
+              <canvas id="fyBarChart"></canvas>
+            </div>
+          </div>
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="font-bold text-sm text-slate-900 mb-3">Expense Split</div>
+            <div class="h-52 w-full flex items-center justify-center">
+              <canvas id="fyCatChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
+            <div class="flex items-center justify-between">
+              <div class="font-bold text-sm text-slate-900">Monthly</div>
+              <select id="anMonthPicker" onchange="renderAnalysis()" class="h-9 px-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-slate-50"></select>
+            </div>
+            <div id="anMonthBox" class="grid grid-cols-2 gap-2 text-sm"></div>
+          </div>
+
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
+            <div class="font-bold text-sm text-slate-900 mb-2">FY Ledger</div>
+            <div id="fyTableWrap" class="overflow-x-auto"></div>
+          </div>
+        </div>
       </section>
 
       <!-- FUNDS -->
-      <section id="view-funds" class="hidden space-y-2.5">
+      <section id="view-funds" class="hidden space-y-3">
         <div class="flex items-center justify-between">
           <div class="font-bold text-base text-slate-900">Funds</div>
-          <button onclick="openCreateFundModal()" class="edit-only px-3.5 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold">+ Fund</button>
+          <button onclick="openCreateFundModal()" class="edit-only px-4 py-2 rounded-xl bg-emerald-800 text-white text-xs font-bold">+ Fund</button>
         </div>
-        <div id="fundsList" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+        <div id="fundsList" class="grid grid-cols-1 md:grid-cols-2 gap-3"></div>
       </section>
 
-      <!-- REPORTS -->
-      <section id="view-reports" class="hidden space-y-3">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+      <!-- REPORTS & DIRECT GMAIL -->
+      <section id="view-reports" class="hidden space-y-3.5">
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-3.5">
+          <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
             <div class="flex items-center justify-between">
               <div class="font-bold text-base text-slate-900">Reports</div>
-              <select id="repMonthPicker" onchange="refreshEmailDraft()" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-slate-50"></select>
+              <select id="repMonthPicker" onchange="refreshEmailDraft()" class="h-9 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-slate-50"></select>
             </div>
             <div class="divide-y divide-slate-100 text-sm">
               <div class="flex items-center justify-between py-2.5">
                 <span class="font-bold text-slate-800">Paid</span>
                 <div class="flex gap-2">
-                  <button onclick="exportReport('PAID','PDF')" class="px-3 py-1.5 rounded-lg bg-emerald-800 text-white text-xs font-bold">PDF</button>
-                  <button onclick="exportReport('PAID','IMG')" class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold">Image</button>
+                  <button onclick="exportReport('PAID','PDF')" class="px-3.5 py-1.5 rounded-xl bg-emerald-800 text-white text-xs font-bold">PDF</button>
+                  <button onclick="exportReport('PAID','IMG')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">Image</button>
                 </div>
               </div>
               <div class="flex items-center justify-between py-2.5">
                 <span class="font-bold text-slate-800">Due</span>
                 <div class="flex gap-2">
-                  <button onclick="exportReport('PENDING','PDF')" class="px-3 py-1.5 rounded-lg bg-red-600 text-white text-xs font-bold">PDF</button>
-                  <button onclick="exportReport('PENDING','IMG')" class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold">Image</button>
+                  <button onclick="exportReport('PENDING','PDF')" class="px-3.5 py-1.5 rounded-xl bg-red-600 text-white text-xs font-bold">PDF</button>
+                  <button onclick="exportReport('PENDING','IMG')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">Image</button>
                 </div>
               </div>
               <div class="flex items-center justify-between pt-2.5">
                 <span class="font-bold text-slate-800">Complete</span>
                 <div class="flex gap-2">
-                  <button onclick="exportReport('TOTAL','PDF')" class="px-3 py-1.5 rounded-lg bg-slate-900 text-white text-xs font-bold">PDF</button>
-                  <button onclick="exportReport('TOTAL','IMG')" class="px-3 py-1.5 rounded-lg bg-slate-100 border border-slate-200 text-slate-800 text-xs font-bold">Image</button>
+                  <button onclick="exportReport('TOTAL','PDF')" class="px-3.5 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">PDF</button>
+                  <button onclick="exportReport('TOTAL','IMG')" class="px-3.5 py-1.5 rounded-xl bg-slate-100 text-slate-800 text-xs font-bold">Image</button>
                 </div>
               </div>
             </div>
           </div>
 
-          <!-- Mail Draft + PDF (Downloads PDF & Opens Mail with Prefilled BCC/Subject/Body) -->
-          <div id="sendReportCard" class="hidden bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+          <!-- Direct Gmail Compose + PDF Download -->
+          <div id="sendReportCard" class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
             <div class="flex items-center justify-between gap-2">
               <div class="font-bold text-base text-slate-900">Mail</div>
               <div class="flex gap-2 shrink-0 text-xs font-bold">
@@ -261,50 +300,38 @@
               </div>
             </div>
             <div class="text-sm space-y-2">
-              <div id="emailRecipientChips" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 rounded-xl bg-slate-50 border border-slate-200"></div>
-              <input id="emailSubject" type="text" class="w-full h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold">
-              <textarea id="emailBody" rows="5" class="w-full p-2.5 rounded-lg border border-slate-200 text-xs font-mono"></textarea>
-              <button onclick="openMailDraftWithPdf()" class="w-full h-10 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-sm font-bold">
-                PDF + Mail
+              <div>
+                <label class="text-xs font-medium text-slate-500">To (Visible Society Email)</label>
+                <input id="emailToField" type="email" placeholder="society@gmail.com" class="w-full h-9 px-3 rounded-xl border border-slate-200 text-sm font-medium mt-0.5">
+              </div>
+              <div>
+                <div class="flex justify-between text-xs text-slate-500 mb-1">
+                  <span>BCC Recipients</span>
+                  <span id="bccCountLabel" class="font-bold text-emerald-800">0</span>
+                </div>
+                <div id="emailRecipientChips" class="flex flex-wrap gap-1.5 max-h-24 overflow-y-auto p-2 rounded-xl bg-slate-50 border border-slate-200"></div>
+              </div>
+              <input id="emailSubject" type="text" class="w-full h-9 px-3 rounded-xl border border-slate-200 text-sm font-bold">
+              <textarea id="emailBody" rows="4" class="w-full p-2.5 rounded-xl border border-slate-200 text-xs font-mono"></textarea>
+              <button onclick="openGmailWithPdf()" class="w-full h-10 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-sm font-bold">
+                PDF + Open Gmail
               </button>
             </div>
           </div>
         </div>
       </section>
 
-      <!-- ANALYSIS -->
-      <section id="view-analysis" class="hidden space-y-3">
-        <div class="grid grid-cols-1 md:grid-cols-2 gap-3">
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="font-bold text-base text-slate-900">Monthly</div>
-              <select id="anMonthPicker" onchange="renderAnalysis()" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-slate-50"></select>
-            </div>
-            <div id="anMonthBox" class="grid grid-cols-2 gap-2 text-sm"></div>
-          </div>
-
-          <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
-            <div class="flex items-center justify-between">
-              <div class="font-bold text-base text-slate-900">FY</div>
-              <select id="fySelect" onchange="renderAnalysis()" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-white"></select>
-            </div>
-            <div id="fySummaryBox" class="grid grid-cols-3 gap-2 text-center text-sm"></div>
-            <div id="fyTableWrap" class="overflow-x-auto"></div>
-          </div>
-        </div>
-      </section>
-
       <!-- ACTIVITY -->
-      <section id="view-activity" class="hidden space-y-2.5">
+      <section id="view-activity" class="hidden space-y-3">
         <div class="flex items-center justify-between">
           <div id="auditTitle" class="font-bold text-base text-slate-900">Activity</div>
-          <div class="inline-flex rounded-lg border border-slate-200 overflow-hidden text-xs font-bold">
+          <div class="inline-flex rounded-xl border border-slate-200 overflow-hidden text-xs font-bold">
             <button id="btnAuditEntries" onclick="setAuditTab('entries')" class="px-3 py-1.5 bg-slate-900 text-white">Entries</button>
             <button id="btnAuditLogins" onclick="setAuditTab('logins')" class="px-3 py-1.5 bg-white text-slate-700">Logins</button>
           </div>
         </div>
-        <div class="bg-white rounded-2xl p-2.5 border border-slate-200 shadow-sm flex flex-col sm:flex-row gap-2">
-          <select id="auditModFilter" onchange="renderAudit()" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-white">
+        <div class="bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row gap-2">
+          <select id="auditModFilter" onchange="renderAudit()" class="h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-white">
             <option value="ALL">All</option>
             <option value="Maintenance">Ledger</option>
             <option value="Expense">Expense</option>
@@ -314,10 +341,10 @@
             <option value="Settings">App</option>
             <option value="Access">Users</option>
           </select>
-          <select id="auditUserFilter" onchange="renderAudit()" class="hidden h-9 px-2.5 rounded-lg border border-slate-200 text-sm font-bold bg-white">
+          <select id="auditUserFilter" onchange="renderAudit()" class="hidden h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold bg-white">
             <option value="ALL">All</option>
           </select>
-          <input id="auditSearch" type="text" oninput="renderAudit()" placeholder="Search..." class="flex-1 h-9 px-3 rounded-lg border border-slate-200 text-sm">
+          <input id="auditSearch" type="text" oninput="renderAudit()" placeholder="Search..." class="flex-1 h-10 px-3 rounded-xl border border-slate-200 text-sm">
         </div>
         <div id="auditList" class="space-y-1.5"></div>
       </section>
@@ -328,83 +355,87 @@
           <div class="text-xs font-bold text-amber-900 uppercase">Pending</div>
           <div id="pendingRequestsList" class="space-y-2"></div>
         </div>
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+        <div class="bg-white rounded-2xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
           <div class="grid grid-cols-1 sm:grid-cols-3 gap-2">
-            <input id="newUserEmail" type="email" placeholder="member@gmail.com" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm">
-            <input id="newUserName" type="text" placeholder="Name" class="h-9 px-2.5 rounded-lg border border-slate-200 text-sm">
-            <select id="newUserRole" class="h-9 px-2 rounded-lg border border-slate-200 text-sm font-bold bg-white">
+            <input id="newUserEmail" type="email" placeholder="member@gmail.com" class="h-10 px-3 rounded-xl border border-slate-200 text-sm">
+            <input id="newUserName" type="text" placeholder="Name" class="h-10 px-3 rounded-xl border border-slate-200 text-sm">
+            <select id="newUserRole" class="h-10 px-2.5 rounded-xl border border-slate-200 text-sm font-bold bg-white">
               <option value="editor">Member</option>
               <option value="viewer">Viewer</option>
             </select>
           </div>
-          <button onclick="addAllowedUser()" class="px-4 h-9 rounded-lg bg-emerald-800 text-white text-xs font-bold">+ Add</button>
+          <button onclick="addAllowedUser()" class="px-4 h-9 rounded-xl bg-emerald-800 text-white text-xs font-bold">+ Add</button>
         </div>
         <div id="usersList" class="space-y-1.5"></div>
       </section>
 
-      <!-- SETTINGS (APP BRANDING + SOCIETY + RESIDENTS) -->
-      <section id="view-settings" class="hidden space-y-3 max-w-3xl">
-        <div id="brandingSettingsCard" class="hidden bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+      <!-- APP / SETTINGS -->
+      <section id="view-settings" class="hidden space-y-3.5 max-w-3xl">
+        <div id="brandingSettingsCard" class="hidden bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
           <div class="font-bold text-base text-slate-900">App</div>
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
               <label class="text-xs font-medium text-slate-500">Header Name</label>
-              <input id="setBrandName" type="text" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm font-bold mt-0.5">
+              <input id="setBrandName" type="text" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold mt-0.5">
             </div>
             <div>
               <label class="text-xs font-medium text-slate-500">Header Logo URL</label>
-              <input id="setBrandLogo" type="url" placeholder="https://.../logo.svg" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm mt-0.5">
+              <input id="setBrandLogo" type="url" placeholder="https://.../logo.svg" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm mt-0.5">
             </div>
           </div>
           <button onclick="saveBrandingSettings()" class="px-5 h-9 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
         </div>
 
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-3">
+        <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
           <div class="font-bold text-base text-slate-900">Billing</div>
           <div class="grid grid-cols-2 gap-3">
             <div>
               <label class="text-xs font-medium text-slate-500">Opening (₹)</label>
-              <input id="setOpeningBal" type="number" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm font-bold mt-0.5">
+              <input id="setOpeningBal" type="number" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold mt-0.5">
             </div>
             <div>
               <label class="text-xs font-medium text-slate-500">Monthly (₹)</label>
-              <input id="setMonthlyRate" type="number" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 text-sm font-bold mt-0.5">
+              <input id="setMonthlyRate" type="number" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold mt-0.5">
             </div>
           </div>
           <button onclick="saveSocietySettings()" class="edit-only px-5 h-9 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
         </div>
 
-        <div class="bg-white rounded-2xl p-4 border border-slate-200 shadow-sm space-y-2.5">
+        <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
           <div class="font-bold text-base text-slate-900">Residents</div>
-          <input id="resEmailSearch" type="text" oninput="renderSettingsResidents()" placeholder="Search..." class="w-full h-9 px-3 rounded-lg border border-slate-200 text-sm">
+          <input id="resEmailSearch" type="text" oninput="renderSettingsResidents()" placeholder="Search..." class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm">
           <div id="settingsResList" class="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-96 overflow-y-auto"></div>
         </div>
       </section>
 
     </main>
 
-    <!-- MOBILE BOTTOM NAV (1-word) -->
-    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-20 bg-white border-t border-slate-200 grid grid-cols-4 bottom-nav-safe">
-      <button onclick="navigate('home')" data-nav="home" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-emerald-800 font-bold text-xs">
+    <!-- 5-TAB MOBILE BOTTOM NAV -->
+    <nav class="md:hidden fixed bottom-0 left-0 right-0 z-20 bg-white/95 backdrop-blur border-t border-slate-200 grid grid-cols-5 bottom-nav-safe">
+      <button onclick="navigate('home')" data-nav="home" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-emerald-800 font-bold text-[11px]">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0h6"/></svg>
         Home
       </button>
-      <button onclick="navigate('maintenance')" data-nav="maintenance" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-slate-500 font-medium text-xs">
+      <button onclick="navigate('maintenance')" data-nav="maintenance" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-slate-500 font-medium text-[11px]">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
         Ledger
       </button>
-      <button onclick="navigate('expenses')" data-nav="expenses" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-slate-500 font-medium text-xs">
+      <button onclick="navigate('expenses')" data-nav="expenses" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-slate-500 font-medium text-[11px]">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 9V7a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2m2 4h10a2 2 0 002-2v-6a2 2 0 00-2-2H9a2 2 0 00-2 2v6a2 2 0 002 2z"/></svg>
         Expenses
       </button>
-      <button onclick="navigate('staff')" data-nav="staff" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-slate-500 font-medium text-xs">
+      <button onclick="navigate('staff')" data-nav="staff" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-slate-500 font-medium text-[11px]">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
         Staff
+      </button>
+      <button onclick="navigate('analysis')" data-nav="analysis" class="bnav-btn py-2 flex flex-col items-center gap-0.5 text-slate-500 font-medium text-[11px]">
+        <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z"/></svg>
+        Analysis
       </button>
     </nav>
   </div>
 
-  <!-- RIGHT PROFILE & MENU DRAWER (1-word items) -->
+  <!-- RIGHT PROFILE & MENU DRAWER -->
   <div id="profileOverlay" onclick="closeProfileDrawer()" class="hidden fixed inset-0 z-40 bg-slate-900/50 flex justify-end">
     <aside onclick="event.stopPropagation()" class="w-72 max-w-[85vw] h-full bg-white shadow-xl flex flex-col">
       <div class="p-4 bg-emerald-800 text-white">
@@ -431,7 +462,6 @@
       <div class="flex-1 p-2.5 space-y-0.5 overflow-y-auto text-sm font-bold text-slate-700">
         <button onclick="navFromDrawer('reports')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Reports</button>
         <button onclick="navFromDrawer('funds')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Funds</button>
-        <button onclick="navFromDrawer('analysis')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Analysis</button>
         <button onclick="navFromDrawer('activity')" class="w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100">Activity</button>
         <button id="sideUsersBtn" onclick="navFromDrawer('users')" class="hidden w-full text-left px-3 py-2.5 rounded-xl hover:bg-slate-100 flex items-center justify-between">
           <span>Users</span>
@@ -448,12 +478,12 @@
 
   <!-- MODAL -->
   <div id="modalOverlay" onclick="closeModal()" class="hidden fixed inset-0 z-50 bg-slate-900/55 flex items-center justify-center p-4">
-    <div id="modalCard" onclick="event.stopPropagation()" class="w-full max-w-md bg-white rounded-2xl shadow-xl p-5 max-h-[88vh] overflow-y-auto"></div>
+    <div id="modalCard" onclick="event.stopPropagation()" class="w-full max-w-md bg-white rounded-3xl shadow-xl p-5 max-h-[88vh] overflow-y-auto"></div>
   </div>
 
   <!-- CUSTOM CONFIRM -->
   <div id="confirmOverlay" class="hidden fixed inset-0 z-[60] bg-slate-900/60 flex items-center justify-center p-4">
-    <div class="w-full max-w-xs bg-white rounded-2xl shadow-2xl border border-slate-200 p-5 text-center">
+    <div class="w-full max-w-xs bg-white rounded-3xl shadow-2xl border border-slate-200 p-5 text-center">
       <div id="confirmTitle" class="font-bold text-base text-slate-900">Confirm</div>
       <p id="confirmMessage" class="text-sm text-slate-600 mt-1.5"></p>
       <div class="grid grid-cols-2 gap-2.5 mt-5">
@@ -464,7 +494,7 @@
   </div>
 
   <!-- TOAST -->
-  <div id="toast" class="toast-pill pointer-events-none fixed bottom-20 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 translate-y-2"></div>
+  <div id="toast" class="toast-pill pointer-events-none fixed bottom-24 left-1/2 -translate-x-1/2 z-[70] bg-slate-900 text-white text-xs font-medium px-4 py-2.5 rounded-full shadow-lg opacity-0 translate-y-2"></div>
 
   <script src="/js/config.js"></script>
   <script src="/js/app.js"></script>

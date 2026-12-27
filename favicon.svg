@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64">
+  <defs>
+    <linearGradient id="finsoIcon" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#065f46" />
+      <stop offset="100%" stop-color="#10b981" />
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="url(#finsoIcon)" />
+  <rect x="16" y="17" width="17" height="33" rx="2.5" fill="#ffffff" />
+  <rect x="35" y="26" width="13" height="24" rx="2.5" fill="#d1fae5" />
+  <rect x="20" y="22" width="3.5" height="3.5" rx="0.8" fill="#065f46" />
+  <rect x="25.5" y="22" width="3.5" height="3.5" rx="0.8" fill="#065f46" />
+  <rect x="20" y="29" width="3.5" height="3.5" rx="0.8" fill="#065f46" />
+  <rect x="25.5" y="29" width="3.5" height="3.5" rx="0.8" fill="#065f46" />
+  <rect x="20" y="36" width="3.5" height="3.5" rx="0.8" fill="#065f46" />
+  <rect x="25.5" y="36" width="3.5" height="3.5" rx="0.8" fill="#065f46" />
+  <rect x="39.5" y="32" width="4" height="3.5" rx="0.8" fill="#047857" />
+  <rect x="39.5" y="39" width="4" height="3.5" rx="0.8" fill="#047857" />
+  <circle cx="47" cy="18" r="7" fill="#facc15" stroke="#065f46" stroke-width="2" />
+  <path d="M43.8 18.2 L46.2 20.6 L50.4 15.8" fill="none" stroke="#064e3b" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" />
+</svg>

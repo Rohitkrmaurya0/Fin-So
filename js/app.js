@@ -6,6 +6,9 @@
 // ============================================================
 
 let sb = null;
+let _homeChart = null;
+let _fyBarChart = null;
+let _fyCatChart = null;
 let currentProfile = null;
 let googleProviderToken = null;
 let state = {
@@ -261,7 +264,10 @@ window.addEventListener('popstate', () => {
 });
 
 // -------------------- BOOT & AUTH --------------------
-window.addEventListener('DOMContentLoaded', initApp);
+window.addEventListener('DOMContentLoaded', () => {
+  if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js').catch(() => {});
+  initApp();
+});
 
 async function initApp() {
   initFontSize();
@@ -504,18 +510,37 @@ function renderHome() {
   document.getElementById('curMaintPen').textContent = fmtINR(pendingCnt * rate);
   document.getElementById('curMonthExp').textContent = fmtINR(curExp);
 
-  const lastMk = prevMonthKey(curMk);
-  const lastIn = state.payments.filter(p => p.month_key === lastMk).reduce((a, p) => a + Number(p.amount || 0), 0);
-  const lastOut = state.expenses.filter(e => e.month_key === lastMk).reduce((a, e) => a + Number(e.amount || 0), 0)
-    + state.staffPayments.filter(s => s.month_key === lastMk).reduce((a, s) => a + Number(s.amount || 0), 0);
-  const lastNet = lastIn - lastOut;
-
-  document.getElementById('lastMonthLabel').textContent = monthLabel(lastMk);
-  document.getElementById('lastMonthIn').textContent = fmtINR(lastIn);
-  document.getElementById('lastMonthOut').textContent = fmtINR(lastOut);
-  const nb = document.getElementById('lastMonthNet');
-  nb.textContent = `Net: ${lastNet >= 0 ? '+' : ''}${fmtINR(lastNet)}`;
-  nb.className = `text-xs font-bold px-2 py-0.5 rounded-full ${lastNet >= 0 ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'}`;
+  // 6-Month Cashflow Chart on Home
+  const last6 = getLast12MonthKeys().slice(0, 6).reverse();
+  const labels6 = last6.map(m => monthLabel(m).split(' ')[0]);
+  const in6 = last6.map(m => state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0));
+  const out6 = last6.map(m =>
+    state.expenses.filter(e => e.month_key === m).reduce((a, e) => a + Number(e.amount || 0), 0)
+    + state.staffPayments.filter(s => s.month_key === m).reduce((a, s) => a + Number(s.amount || 0), 0)
+  );
+  const hCanvas = document.getElementById('homeCashflowChart');
+  if (hCanvas && window.Chart) {
+    if (_homeChart) _homeChart.destroy();
+    _homeChart = new Chart(hCanvas, {
+      type: 'bar',
+      data: {
+        labels: labels6,
+        datasets: [
+          { label: 'In', data: in6, backgroundColor: '#059669', borderRadius: 6, maxBarThickness: 22 },
+          { label: 'Out', data: out6, backgroundColor: '#e11d48', borderRadius: 6, maxBarThickness: 22 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 10, font: { size: 11 } } } },
+        scales: {
+          x: { grid: { display: false } },
+          y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } }
+        }
+      }
+    });
+  }
 
   const activeFunds = state.funds.filter(f => f.status === 'active').slice(0, 4);
   const fBox = document.getElementById('homeFundsPreview');
@@ -733,7 +758,7 @@ function renderPresetButtons() {
       ontouchstart="onPresetTouchStart('${esc(p.id)}')"
       ontouchend="onPresetTouchEnd()"
       ontouchmove="onPresetTouchEnd()"
-      class="px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold transition select-none">
+      class="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 border border-emerald-200 text-emerald-900 text-xs font-bold transition select-none">
       ⚡ ${esc(p.title)}${p.amount ? ` (${fmtINR(p.amount)})` : ''}
     </button>
   `).join('');
@@ -1337,12 +1362,20 @@ function renderReportsPage() {
   const card = document.getElementById('sendReportCard');
   card.classList.remove('hidden');
 
+  const toInput = document.getElementById('emailToField');
+  if (toInput && !toInput.value) {
+    toInput.value = localStorage.getItem('chamundai_society_to_email') || currentProfile.email;
+  }
+
   const pool = getAllEmailPool();
   if (!_recipientsAutoInit) {
     ui.selectedEmailRecipients.clear();
     for (const em of pool.keys()) ui.selectedEmailRecipients.add(em);
     _recipientsAutoInit = true;
   }
+
+  const bccLbl = document.getElementById('bccCountLabel');
+  if (bccLbl) bccLbl.textContent = `${ui.selectedEmailRecipients.size} selected`;
 
   document.getElementById('emailRecipientChips').innerHTML = [...pool.entries()].map(([em, label]) => {
     const sel = ui.selectedEmailRecipients.has(em);
@@ -1401,39 +1434,36 @@ function toBase64Url(str) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
-async function openMailDraftWithPdf() {
-  const recipients = [...ui.selectedEmailRecipients];
-  if (!recipients.length) { showToast('Select recipient'); return; }
+async function openGmailWithPdf() {
+  const toEmail = (document.getElementById('emailToField')?.value || currentProfile.email).trim();
+  if (toEmail) localStorage.setItem('chamundai_society_to_email', toEmail);
+
+  const recipients = [...ui.selectedEmailRecipients].filter(em => em.toLowerCase() !== toEmail.toLowerCase());
   const mk = document.getElementById('repMonthPicker').value || currentMonthKey();
   const { doc, filename } = buildPdfDoc('TOTAL', mk);
   const subjectText = document.getElementById('emailSubject').value.trim();
   const bodyText = document.getElementById('emailBody').value.trim();
 
-  const pdfBlob = doc.output('blob');
-  const pdfFile = new File([pdfBlob], filename, { type: 'application/pdf' });
-
-  if (navigator.canShare && navigator.canShare({ files: [pdfFile] })) {
-    try {
-      await navigator.share({
-        title: subjectText,
-        text: `${bodyText}\n\nBCC: ${recipients.join(', ')}`,
-        files: [pdfFile]
-      });
-      await logAudit('Settings', 'ADD', `Shared PDF report (${mk}) to ${recipients.length}`, null);
-      showToast('Shared with PDF');
-      return;
-    } catch (e) {
-      if (e && e.name === 'AbortError') return;
-    }
-  }
-
+  // 1. Download PDF immediately
   doc.save(filename);
-  const subject = encodeURIComponent(subjectText);
-  const body = encodeURIComponent(bodyText);
-  const bcc = encodeURIComponent(recipients.join(','));
-  await logAudit('Settings', 'ADD', `Prepared mail draft (${mk}) for ${recipients.length}`, null);
-  showToast('PDF downloaded — attach it in your mail & click Send');
-  window.location.href = `mailto:${encodeURIComponent(currentProfile.email)}?bcc=${bcc}&subject=${subject}&body=${body}`;
+
+  await logAudit('Settings', 'ADD', `Mail + PDF (${mk}) to ${recipients.length + 1}`, null);
+  showToast('PDF downloaded — attach in Gmail & Send');
+
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  const bccStr = recipients.join(',');
+
+  // 2. Directly open Gmail with To, BCC, Subject & Body prefilled
+  if (isMobile) {
+    const params = [];
+    if (bccStr) params.push(`bcc=${encodeURIComponent(bccStr)}`);
+    params.push(`subject=${encodeURIComponent(subjectText)}`);
+    params.push(`body=${encodeURIComponent(bodyText)}`);
+    window.location.href = `mailto:${encodeURIComponent(toEmail)}?${params.join('&')}`;
+  } else {
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(toEmail)}&bcc=${encodeURIComponent(bccStr)}&su=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}`;
+    window.open(gmailUrl, '_blank', 'noopener');
+  }
 }
 
 // -------------------- ANALYSIS --------------------
@@ -1471,13 +1501,68 @@ function renderAnalysis() {
   }).join('');
 
   document.getElementById('fySummaryBox').innerHTML = `
-    <div class="p-2 rounded-xl bg-emerald-50"><div class="text-xs text-slate-500">In</div><div class="font-bold text-emerald-800">${fmtINR(fyIn)}</div></div>
-    <div class="p-2 rounded-xl bg-red-50"><div class="text-xs text-slate-500">Out</div><div class="font-bold text-red-700">${fmtINR(fyOut)}</div></div>
-    <div class="p-2 rounded-xl bg-slate-100"><div class="text-xs text-slate-500">Net</div><div class="font-bold text-slate-900">${fmtINR(fyIn - fyOut)}</div></div>`;
+    <div class="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-sm"><div class="text-xs text-slate-500">FY In</div><div class="font-bold text-base text-emerald-800 mt-0.5">${fmtINR(fyIn)}</div></div>
+    <div class="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-sm"><div class="text-xs text-slate-500">FY Out</div><div class="font-bold text-base text-red-600 mt-0.5">${fmtINR(fyOut)}</div></div>
+    <div class="p-3 rounded-2xl bg-white border border-slate-200/80 shadow-sm"><div class="text-xs text-slate-500">FY Net</div><div class="font-bold text-base text-slate-900 mt-0.5">${fmtINR(fyIn - fyOut)}</div></div>`;
 
   document.getElementById('fyTableWrap').innerHTML = rows
-    ? `<table class="w-full text-xs mt-1"><thead class="text-slate-400 border-b"><tr><th class="text-left py-1">Month</th><th class="text-right">In</th><th class="text-right">Out</th><th class="text-right">Net</th></tr></thead><tbody>${rows}</tbody></table>`
-    : `<div class="text-xs text-slate-400 text-center py-2">No data in this FY.</div>`;
+    ? `<table class="w-full text-xs mt-1"><thead class="text-slate-400 border-b"><tr><th class="text-left py-1.5">Month</th><th class="text-right">In</th><th class="text-right">Out</th><th class="text-right">Net</th></tr></thead><tbody>${rows}</tbody></table>`
+    : `<div class="text-xs text-slate-400 text-center py-4">No data in this FY.</div>`;
+
+  // Render FY Bar Chart
+  const fyBarCanvas = document.getElementById('fyBarChart');
+  if (fyBarCanvas && window.Chart) {
+    if (_fyBarChart) _fyBarChart.destroy();
+    _fyBarChart = new Chart(fyBarCanvas, {
+      type: 'bar',
+      data: {
+        labels: months.map(m => monthLabel(m).split(' ')[0]),
+        datasets: [
+          { label: 'In', data: months.map(m => state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0)), backgroundColor: '#059669', borderRadius: 5 },
+          { label: 'Out', data: months.map(m => state.expenses.filter(e => e.month_key === m).reduce((a, e) => a + Number(e.amount || 0), 0) + state.staffPayments.filter(s => s.month_key === m).reduce((a, s) => a + Number(s.amount || 0), 0)), backgroundColor: '#e11d48', borderRadius: 5 }
+        ]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: { legend: { position: 'top', align: 'end', labels: { boxWidth: 10, font: { size: 11 } } } },
+        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, grid: { color: '#f1f5f9' }, ticks: { font: { size: 10 } } } }
+      }
+    });
+  }
+
+  // Render FY Expense Category Split Doughnut Chart
+  const catTotals = {};
+  const fySet = new Set(months);
+  state.expenses.filter(e => fySet.has(e.month_key)).forEach(e => {
+    catTotals[e.category] = (catTotals[e.category] || 0) + Number(e.amount || 0);
+  });
+  const fySalTotal = state.staffPayments.filter(s => fySet.has(s.month_key)).reduce((a, s) => a + Number(s.amount || 0), 0);
+  if (fySalTotal > 0) catTotals['Staff Salary'] = fySalTotal;
+
+  const catCanvas = document.getElementById('fyCatChart');
+  if (catCanvas && window.Chart) {
+    if (_fyCatChart) _fyCatChart.destroy();
+    const cLabels = Object.keys(catTotals);
+    const cVals = Object.values(catTotals);
+    _fyCatChart = new Chart(catCanvas, {
+      type: 'doughnut',
+      data: {
+        labels: cLabels.length ? cLabels : ['No Expenses'],
+        datasets: [{
+          data: cVals.length ? cVals : [1],
+          backgroundColor: cVals.length ? ['#059669', '#0284c7', '#d97706', '#e11d48', '#6366f1', '#64748b'] : ['#e2e8f0'],
+          borderWidth: 0
+        }]
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        cutout: '64%',
+        plugins: { legend: { position: 'bottom', labels: { boxWidth: 10, font: { size: 11 } } } }
+      }
+    });
+  }
 }
 
 // -------------------- ACTIVITY --------------------
