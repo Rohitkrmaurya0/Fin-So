@@ -28,7 +28,7 @@
   <!-- LOGIN -->
   <div id="loginScreen" class="hidden fixed inset-0 z-40 bg-slate-50 flex items-center justify-center p-5">
     <div class="w-full max-w-sm bg-white rounded-3xl shadow-sm border border-slate-200/80 p-7 text-center">
-      <div id="loginBrandIcon" class="w-14 h-14 mx-auto rounded-2xl bg-emerald-800 text-white flex items-center justify-center font-black text-2xl mb-4 overflow-hidden shadow-sm">C</div>
+      <div id="loginBrandIcon" class="w-14 h-14 mx-auto rounded-2xl bg-emerald-800 text-white flex items-center justify-center font-black text-2xl mb-4 overflow-hidden shadow-sm"><img src="/favicon.svg" alt="Logo" class="w-full h-full object-cover"></div>
       <h1 id="loginBrandTitle" class="font-bold text-xl text-slate-900 tracking-tight">FinSo</h1>
       <p class="text-sm text-slate-500 mt-1">Society Finance</p>
       <button onclick="signInWithGoogle()" class="mt-6 w-full h-12 rounded-2xl bg-slate-900 hover:bg-slate-800 text-white font-medium text-sm flex items-center justify-center gap-2.5 transition">
@@ -64,7 +64,7 @@
     <header class="sticky top-0 z-30 bg-emerald-800 text-white shadow-sm">
       <div class="max-w-5xl mx-auto px-4 h-14 flex items-center justify-between gap-3">
         <button onclick="navigate('home')" class="flex items-center gap-2.5 text-left min-w-0">
-          <div id="headerBrandIcon" class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center font-black text-sm shrink-0 overflow-hidden">C</div>
+          <div id="headerBrandIcon" class="w-8 h-8 rounded-xl bg-white/15 flex items-center justify-center font-black text-sm shrink-0 overflow-hidden"><img src="/favicon.svg" alt="Logo" class="w-full h-full object-cover"></div>
           <span id="headerBrandTitle" class="font-bold text-base tracking-tight truncate">FinSo</span>
         </button>
 
@@ -145,13 +145,16 @@
           </div>
         </div>
 
-        <!-- Active Funds -->
+        <!-- Active Funds (Collapsed by default) -->
         <div id="homeFundsCard" class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
-          <div class="flex items-center justify-between mb-2.5">
-            <div class="font-bold text-sm text-slate-900">Funds</div>
+          <div class="flex items-center justify-between">
+            <button type="button" onclick="toggleSection('homeFundsPreview','homeFundsChev')" class="flex items-center gap-2 text-left">
+              <span class="font-bold text-sm text-slate-900">Special Funds</span>
+              <span id="homeFundsChev" class="text-xs font-bold text-slate-400">Show ▾</span>
+            </button>
             <button onclick="navigate('funds')" class="text-xs font-bold text-emerald-700">All →</button>
           </div>
-          <div id="homeFundsPreview" class="grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
+          <div id="homeFundsPreview" class="hidden mt-3 grid grid-cols-1 md:grid-cols-2 gap-2.5"></div>
         </div>
       </section>
 
@@ -337,9 +340,12 @@
               </div>
             </div>
 
-            <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2">
-              <div class="text-xs font-bold text-emerald-800 uppercase tracking-wider">Special Funds</div>
-              <div id="reportFundsList" class="divide-y divide-slate-100 text-sm"></div>
+            <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
+              <button type="button" onclick="toggleSection('reportFundsList','repFundsChev')" class="w-full flex items-center justify-between text-left">
+                <span class="text-xs font-bold text-emerald-800 uppercase tracking-wider">Special Funds</span>
+                <span id="repFundsChev" class="text-xs font-bold text-slate-400">Show ▾</span>
+              </button>
+              <div id="reportFundsList" class="hidden mt-2 divide-y divide-slate-100 text-sm"></div>
             </div>
           </div>
         </div>
@@ -389,9 +395,14 @@
 
       <!-- DEDICATED RESIDENTS (/residents) -->
       <section id="view-residents" class="hidden space-y-3 max-w-3xl">
-        <div class="flex items-center justify-between gap-2">
-          <div class="font-bold text-base text-slate-900">Residents</div>
-          <input id="resEmailSearch" type="text" oninput="renderSettingsResidents()" placeholder="Search flat or name..." class="w-48 sm:w-64 h-9 px-3 rounded-xl border border-slate-200 text-sm bg-white">
+        <div class="bg-white rounded-2xl p-2.5 border border-slate-200/80 shadow-sm flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span class="font-bold text-sm text-slate-900 mr-1.5">Residents</span>
+            <button data-rwing="ALL" onclick="setResWing('ALL')" class="rw-chip px-3 py-1 rounded-xl text-xs font-bold bg-slate-900 text-white">All</button>
+            <button data-rwing="A" onclick="setResWing('A')" class="rw-chip px-3 py-1 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Wing A</button>
+            <button data-rwing="B" onclick="setResWing('B')" class="rw-chip px-3 py-1 rounded-xl text-xs font-bold bg-slate-100 text-slate-700">Wing B</button>
+          </div>
+          <input id="resEmailSearch" type="text" oninput="renderSettingsResidents()" placeholder="Search flat or name..." class="w-full sm:w-60 h-9 px-3 rounded-xl border border-slate-200 text-sm bg-slate-50">
         </div>
         <div id="settingsResList" class="grid grid-cols-1 sm:grid-cols-2 gap-2.5"></div>
       </section>
@@ -447,29 +458,37 @@
       <!-- APP / SETTINGS -->
       <section id="view-settings" class="hidden space-y-3.5 max-w-3xl">
         <div id="brandingSettingsCard" class="hidden bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
-          <div class="font-bold text-base text-slate-900">App</div>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div class="font-bold text-base text-slate-900">App Branding</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 items-end">
             <div>
               <label class="text-xs font-medium text-slate-500">Header Name</label>
               <input id="setBrandName" type="text" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold mt-0.5">
             </div>
             <div>
-              <label class="text-xs font-medium text-slate-500">Header Logo URL</label>
-              <input id="setBrandLogo" type="url" placeholder="https://.../logo.svg" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm mt-0.5">
+              <label class="text-xs font-medium text-slate-500">Header Logo</label>
+              <div class="flex items-center gap-2.5 mt-0.5">
+                <img id="brandLogoPreview" src="/favicon.svg" alt="Logo" class="w-10 h-10 rounded-xl border border-slate-200 object-cover shrink-0 bg-emerald-800">
+                <label class="flex-1 h-10 px-3 rounded-xl border border-slate-200 bg-slate-50 hover:bg-slate-100 text-xs font-bold text-slate-700 flex items-center justify-center cursor-pointer">
+                  Upload Photo
+                  <input id="setBrandLogoFile" type="file" accept="image/*" onchange="handleLogoUpload(event)" class="hidden">
+                </label>
+                <button type="button" onclick="resetBrandLogo()" class="h-10 px-2.5 rounded-xl bg-slate-100 text-slate-600 text-xs font-bold">Default</button>
+              </div>
+              <input id="setBrandLogo" type="hidden">
             </div>
           </div>
           <button onclick="saveBrandingSettings()" class="px-5 h-9 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
         </div>
 
         <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-3">
-          <div class="font-bold text-base text-slate-900">Billing</div>
-          <div class="grid grid-cols-2 gap-3">
+          <div class="font-bold text-base text-slate-900">Maintenance Charges</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div>
-              <label class="text-xs font-medium text-slate-500">Opening (₹)</label>
+              <label class="text-xs font-medium text-slate-500">Society Opening Balance (₹)</label>
               <input id="setOpeningBal" type="number" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold mt-0.5">
             </div>
             <div>
-              <label class="text-xs font-medium text-slate-500">Monthly (₹)</label>
+              <label class="text-xs font-medium text-slate-500">Monthly Maintenance per Flat (₹)</label>
               <input id="setMonthlyRate" type="number" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-bold mt-0.5">
             </div>
           </div>

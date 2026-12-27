@@ -30,6 +30,7 @@ const VALID_VIEWS = ['home', 'maintenance', 'expenses', 'staff', 'funds', 'fund-
 let ui = {
   view: 'home',
   maintWing: 'ALL',
+  resWing: 'ALL',
   auditTab: 'entries',
   expandedExpId: null,
   staffSubTab: 'workers',
@@ -137,9 +138,17 @@ const canEdit = () => currentProfile && (currentProfile.role === 'admin' || curr
 const isAdmin = () => currentProfile && currentProfile.role === 'admin';
 const canSendReports = () => currentProfile && (currentProfile.role === 'admin' || Boolean(currentProfile.can_send_reports));
 
+function toggleSection(bodyId, chevId) {
+  const body = document.getElementById(bodyId);
+  const chev = document.getElementById(chevId);
+  if (!body) return;
+  const hidden = body.classList.toggle('hidden');
+  if (chev) chev.textContent = hidden ? 'Show ▾' : 'Hide ▴';
+}
+
 function applyBranding() {
   const name = (state.settings.building_name || 'FinSo').trim();
-  const logo = (state.settings.logo_url || '').trim();
+  const logo = (state.settings.logo_url || '').trim() || '/favicon.svg';
   document.title = name;
   ['bootBrandName', 'loginBrandTitle', 'headerBrandTitle'].forEach(id => {
     const el = document.getElementById(id);
@@ -147,13 +156,41 @@ function applyBranding() {
   });
   ['loginBrandIcon', 'headerBrandIcon'].forEach(id => {
     const el = document.getElementById(id);
-    if (!el) return;
-    if (logo) {
-      el.innerHTML = `<img src="${esc(logo)}" alt="" class="w-full h-full object-cover">`;
-    } else {
-      el.textContent = (name[0] || 'F').toUpperCase();
-    }
+    if (el) el.innerHTML = `<img src="${esc(logo)}" alt="" class="w-full h-full object-cover">`;
   });
+  const prev = document.getElementById('brandLogoPreview');
+  if (prev) prev.src = logo;
+}
+
+function handleLogoUpload(ev) {
+  const file = ev.target.files?.[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    const img = new Image();
+    img.onload = () => {
+      const size = 128;
+      const canvas = document.createElement('canvas');
+      canvas.width = size; canvas.height = size;
+      const ctx = canvas.getContext('2d');
+      const minSide = Math.min(img.width, img.height);
+      const sx = (img.width - minSide) / 2;
+      const sy = (img.height - minSide) / 2;
+      ctx.drawImage(img, sx, sy, minSide, minSide, 0, 0, size, size);
+      const dataUrl = canvas.toDataURL('image/png');
+      document.getElementById('setBrandLogo').value = dataUrl;
+      document.getElementById('brandLogoPreview').src = dataUrl;
+      showToast('Logo ready — click Save');
+    };
+    img.src = reader.result;
+  };
+  reader.readAsDataURL(file);
+}
+
+function resetBrandLogo() {
+  document.getElementById('setBrandLogo').value = '';
+  document.getElementById('brandLogoPreview').src = '/favicon.svg';
+  showToast('Default logo selected — click Save');
 }
 
 function showToast(msg) {
@@ -363,6 +400,9 @@ async function handleSignedIn(user) {
       avatar_url: avatar,
       device_info: navigator.userAgent.slice(0, 100)
     });
+    // Auto-delete login logs older than 30 days (audit_logs are never deleted)
+    const cutoff30 = new Date(Date.now() - 30 * 24 * 60 * 60 * 1000).toISOString();
+    await sb.from('login_logs').delete().lt('logged_in_at', cutoff30);
     sessionStorage.setItem('chamundai_login_logged', '1');
   }
 
@@ -427,7 +467,7 @@ async function loadData() {
     sb.from('staff_payments').select('*').order('paid_at', { ascending: false }),
     sb.from('special_funds').select('*').order('created_at', { ascending: false }),
     sb.from('fund_contributions').select('*').order('paid_at', { ascending: false }),
-    sb.from('login_logs').select('*').order('logged_in_at', { ascending: false }).limit(100),
+    sb.from('login_logs').select('*').gte('logged_in_at', new Date(Date.now() - 30*24*60*60*1000).toISOString()).order('logged_in_at', { ascending: false }).limit(150),
     sb.from('audit_logs').select('*').order('created_at', { ascending: false }).limit(200),
     sb.from('allowed_users').select('*').order('created_at', { ascending: false })
   ]);
@@ -1514,7 +1554,7 @@ function renderFundDetailPage() {
         <tr>
           <th class="px-3 py-2.5">Flat</th>
           <th class="px-3 py-2.5">Resident</th>
-          <th class="px-3 py-2.5">Paid To / Note</th>
+          <th class="px-3 py-2.5">Note</th>
           <th class="px-3 py-2.5 text-right">Status</th>
         </tr>
       </thead>
@@ -1525,7 +1565,7 @@ function renderFundDetailPage() {
             <tr onclick="${canEdit() ? `openFundContribModal('${f.id}','${r.id}',${f.per_flat_amount})` : ''}" class="${c ? 'bg-emerald-50/40' : 'hover:bg-slate-50'} cursor-pointer">
               <td class="px-3 py-2.5 font-bold whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-xs ${r.wing === 'A' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(r.wing)}-${esc(r.room)}</span></td>
               <td class="px-3 py-2.5 text-xs font-medium text-slate-800">${esc(r.name)}</td>
-              <td class="px-3 py-2.5 text-xs font-medium text-slate-600">${c ? esc(c.note || 'Society') : '<span class="text-slate-300">-</span>'}</td>
+              <td class="px-3 py-2.5 text-xs font-medium text-slate-600">${c && c.note ? esc(c.note) : '<span class="text-slate-300">-</span>'}</td>
               <td class="px-3 py-2.5 text-right whitespace-nowrap text-xs font-bold ${c ? 'text-emerald-700' : 'text-red-600'}">${c ? fmtINR(c.amount) + ' ✓' : 'Due'}</td>
             </tr>`;
         }).join('')}
@@ -1569,7 +1609,7 @@ function exportFundReport(fundId, format) {
     ctx.textAlign = 'left';
     ctx.fillText('Flat', 64, y + 25);
     ctx.fillText('Resident', 175, y + 25);
-    ctx.fillText('Paid To / Note', 670, y + 25);
+    ctx.fillText('Note', 670, y + 25);
     ctx.textAlign = 'right';
     ctx.fillText('Status', 1176, y + 25);
     y += 38;
@@ -1585,7 +1625,7 @@ function exportFundReport(fundId, format) {
       ctx.font = '500 15px Roboto, Arial, sans-serif';
       ctx.fillText(r.name.slice(0, 34), 175, y + rowH * 0.66);
       ctx.fillStyle = '#475569';
-      ctx.fillText((c ? (c.note || 'Society') : '-').slice(0, 26), 670, y + rowH * 0.66);
+      ctx.fillText((c?.note || '-').slice(0, 26), 670, y + rowH * 0.66);
       ctx.textAlign = 'right';
       ctx.font = '700 15px Roboto, Arial, sans-serif';
       ctx.fillStyle = c ? '#047857' : '#dc2626';
@@ -1615,10 +1655,10 @@ function exportFundReport(fundId, format) {
 
   doc.autoTable({
     startY: 33,
-    head: [['#', 'Flat', 'Resident', 'Paid To / Note', 'Status']],
+    head: [['#', 'Flat', 'Resident', 'Note', 'Status']],
     body: activeRes.map((r, i) => {
       const c = cMap[r.id];
-      return [i + 1, `${r.wing}-${r.room}`, r.name, c ? (c.note || 'Society') : '-', c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`];
+      return [i + 1, `${r.wing}-${r.room}`, r.name, c?.note || '-', c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`];
     }),
     theme: 'grid',
     headStyles: { fillColor: [15, 23, 42], fontSize: 8.5 },
@@ -1695,14 +1735,8 @@ async function openFundContribModal(fundId, resId, defAmt) {
         <input id="fcAmt" type="number" value="${ex ? ex.amount : defAmt}" class="w-full h-10 px-3 rounded-xl border border-slate-200 font-bold mt-0.5">
       </div>
       <div>
-        <div class="flex items-center justify-between">
-          <label class="text-xs text-slate-500">Paid To / Note</label>
-          <div class="flex gap-1">
-            <button type="button" onclick="document.getElementById('fcNote').value='Paid to Society'" class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[11px] font-bold">Society</button>
-            <button type="button" onclick="document.getElementById('fcNote').value='Paid to Akshay'" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">Akshay</button>
-          </div>
-        </div>
-        <input id="fcNote" type="text" value="${esc(ex?.note || 'Paid to Society')}" placeholder="Paid to Society / Note" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-1">
+        <label class="text-xs text-slate-500">Note</label>
+        <input id="fcNote" type="text" value="${esc(ex?.note || '')}" placeholder="Optional note" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5">
       </div>
       <div>
         <label class="text-xs text-slate-500">UTR / Ref (Optional)</label>
@@ -2260,9 +2294,21 @@ async function saveSocietySettings() {
   await loadData();
 }
 
+function setResWing(w) {
+  ui.resWing = w;
+  document.querySelectorAll('.rw-chip').forEach(btn => {
+    const act = btn.dataset.rwing === w;
+    btn.className = act ? 'rw-chip px-3 py-1 rounded-xl text-xs font-bold bg-slate-900 text-white' : 'rw-chip px-3 py-1 rounded-xl text-xs font-bold bg-slate-100 text-slate-700';
+  });
+  renderSettingsResidents();
+}
+
 function renderSettingsResidents() {
-  const q = (document.getElementById('resEmailSearch').value || '').trim().toLowerCase();
-  const list = state.residents.filter(r => !q || `${r.wing}-${r.room} ${r.name} ${r.email}`.toLowerCase().includes(q));
+  const q = (document.getElementById('resEmailSearch')?.value || '').trim().toLowerCase();
+  const list = state.residents.filter(r =>
+    (ui.resWing === 'ALL' || r.wing === ui.resWing) &&
+    (!q || `${r.wing}-${r.room} ${r.name} ${r.email}`.toLowerCase().includes(q))
+  );
   document.getElementById('settingsResList').innerHTML = list.map(r => `
     <div onclick="${canEdit() ? `openEditResident('${r.id}')` : ''}" class="px-3 py-2 rounded-xl border border-slate-200 flex items-center justify-between text-xs cursor-pointer ${r.is_cut ? 'opacity-50 line-through' : ''}">
       <div class="min-w-0">
