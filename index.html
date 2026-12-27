@@ -280,6 +280,7 @@
         <div class="flex items-center justify-between gap-2">
           <button onclick="navigate('funds')" class="px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-xs font-bold text-slate-700">← Funds</button>
           <div class="flex items-center gap-1.5">
+            <button onclick="openEditFundModal(ui.activeFundId)" class="edit-only px-3 py-1.5 rounded-xl bg-white border border-slate-200 text-slate-800 text-xs font-bold">Edit</button>
             <button onclick="exportFundReport(ui.activeFundId,'PDF')" class="px-3 py-1.5 rounded-xl bg-emerald-800 text-white text-xs font-bold">PDF</button>
             <button onclick="exportFundReport(ui.activeFundId,'IMG')" class="px-3 py-1.5 rounded-xl bg-slate-900 text-white text-xs font-bold">Image</button>
           </div>

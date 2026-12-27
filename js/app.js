@@ -192,29 +192,41 @@ function getAvailableReportMonths() {
   return available.length ? available : [currentMonthKey()];
 }
 
-function populateMonthSelects() {
+function getAvailableMonthsFor(source) {
   const last12 = getLast12MonthKeys();
-  const availableReport = getAvailableReportMonths();
   const curMk = currentMonthKey();
+  const dataMonths = new Set([curMk]);
 
-  const last12Html = last12.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join('');
-  const reportHtml = availableReport.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join('');
+  if (source === 'maint') {
+    state.payments.forEach(p => { if (p.month_key) dataMonths.add(p.month_key); });
+  } else if (source === 'exp') {
+    state.expenses.forEach(e => { if (e.month_key) dataMonths.add(e.month_key); });
+  } else {
+    state.payments.forEach(p => { if (p.month_key) dataMonths.add(p.month_key); });
+    state.expenses.forEach(e => { if (e.month_key) dataMonths.add(e.month_key); });
+    state.staffPayments.forEach(s => { if (s.month_key) dataMonths.add(s.month_key); });
+  }
 
-  ['maintMonthPicker', 'expMonthPicker'].forEach(id => {
+  return last12.filter(k => dataMonths.has(k));
+}
+
+function populateMonthSelects() {
+  const curMk = currentMonthKey();
+  const maintMonths = getAvailableMonthsFor('maint');
+  const expMonths = getAvailableMonthsFor('exp');
+  const reportMonths = getAvailableMonthsFor('all');
+
+  const fillSel = (id, list) => {
     const el = document.getElementById(id);
     if (!el) return;
     const prev = el.value;
-    el.innerHTML = last12Html;
-    el.value = last12.includes(prev) ? prev : curMk;
-  });
+    el.innerHTML = list.map(k => `<option value="${k}">${monthLabel(k)}</option>`).join('');
+    el.value = list.includes(prev) ? prev : (list.includes(curMk) ? curMk : list[0]);
+  };
 
-  ['repMonthPicker', 'mailMonthPicker', 'anMonthPicker'].forEach(id => {
-    const el = document.getElementById(id);
-    if (!el) return;
-    const prev = el.value;
-    el.innerHTML = reportHtml;
-    el.value = availableReport.includes(prev) ? prev : availableReport[0];
-  });
+  fillSel('maintMonthPicker', maintMonths);
+  fillSel('expMonthPicker', expMonths);
+  ['repMonthPicker', 'mailMonthPicker', 'anMonthPicker'].forEach(id => fillSel(id, reportMonths));
 }
 
 // -------------------- CLEAN URL ROUTING (NO #) --------------------
@@ -1392,6 +1404,71 @@ async function saveNewFund() {
 }
 
 
+
+function openEditFundModal(fundId) {
+  if (!canEdit()) return;
+  const f = state.funds.find(x => x.id === fundId);
+  if (!f) return;
+  const activeCount = Math.max(1, state.residents.filter(r => !r.is_cut).length);
+
+  openModal(`
+    <h3 class="font-bold text-lg">Edit Fund</h3>
+    <div class="space-y-2.5 mt-3 text-sm">
+      <div><label class="text-xs text-slate-500">Title</label><input id="efTitle" type="text" value="${esc(f.title)}" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5"></div>
+      <div class="grid grid-cols-2 gap-2">
+        <div>
+          <label class="text-xs text-slate-500">Target (₹)</label>
+          <input id="efTarget" type="number" value="${f.target_amount}" oninput="syncEditFundTarget(${activeCount})" class="w-full h-10 px-3 rounded-xl border border-slate-200 font-bold mt-0.5">
+        </div>
+        <div>
+          <label class="text-xs text-slate-500">Per Flat (₹)</label>
+          <input id="efPerFlat" type="number" value="${f.per_flat_amount}" oninput="syncEditFundPerFlat(${activeCount})" class="w-full h-10 px-3 rounded-xl border border-slate-200 font-bold bg-emerald-50 mt-0.5">
+        </div>
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">Status</label>
+        <select id="efStatus" class="w-full h-10 px-2.5 rounded-xl border border-slate-200 font-bold bg-white mt-0.5">
+          <option value="active" ${f.status === 'active' ? 'selected' : ''}>Active</option>
+          <option value="closed" ${f.status === 'closed' ? 'selected' : ''}>Closed</option>
+        </select>
+      </div>
+      <div><label class="text-xs text-slate-500">Note / Description</label><input id="efDesc" type="text" value="${esc(f.description || '')}" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5"></div>
+    </div>
+    <div class="grid grid-cols-2 gap-2 mt-4">
+      <button onclick="closeModal()" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancel</button>
+      <button onclick="saveEditedFund('${f.id}')" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
+    </div>
+  `);
+}
+
+function syncEditFundTarget(cnt) {
+  const t = Number(document.getElementById('efTarget').value) || 0;
+  document.getElementById('efPerFlat').value = Math.ceil(t / cnt);
+}
+function syncEditFundPerFlat(cnt) {
+  const pf = Number(document.getElementById('efPerFlat').value) || 0;
+  document.getElementById('efTarget').value = pf * cnt;
+}
+
+async function saveEditedFund(fundId) {
+  const title = document.getElementById('efTitle').value.trim();
+  const target_amount = Number(document.getElementById('efTarget').value) || 0;
+  const per_flat_amount = Number(document.getElementById('efPerFlat').value) || 0;
+  const status = document.getElementById('efStatus').value;
+  const description = document.getElementById('efDesc').value.trim();
+  if (!title) { showToast('Enter title'); return; }
+  if (!(await askConfirm(`Update "${title}"?`, 'Update Fund', 'Save'))) return;
+
+  const { error } = await sb.from('special_funds').update({
+    title, target_amount, per_flat_amount, status, description
+  }).eq('id', fundId);
+  if (error) { showToast(error.message); return; }
+  await logAudit('Fund', 'UPDATE', `Updated fund: ${title}`, target_amount);
+  closeModal();
+  showToast('Fund updated');
+  await loadData();
+}
+
 function openFundPage(fundId) {
   ui.activeFundId = fundId;
   window.history.pushState({ view: 'fund-detail', fundId }, '', '/funds/' + fundId);
@@ -1437,6 +1514,7 @@ function renderFundDetailPage() {
         <tr>
           <th class="px-3 py-2.5">Flat</th>
           <th class="px-3 py-2.5">Resident</th>
+          <th class="px-3 py-2.5">Paid To / Note</th>
           <th class="px-3 py-2.5 text-right">Status</th>
         </tr>
       </thead>
@@ -1446,7 +1524,8 @@ function renderFundDetailPage() {
           return `
             <tr onclick="${canEdit() ? `openFundContribModal('${f.id}','${r.id}',${f.per_flat_amount})` : ''}" class="${c ? 'bg-emerald-50/40' : 'hover:bg-slate-50'} cursor-pointer">
               <td class="px-3 py-2.5 font-bold whitespace-nowrap"><span class="px-1.5 py-0.5 rounded text-xs ${r.wing === 'A' ? 'bg-emerald-100 text-emerald-900' : 'bg-amber-100 text-amber-900'}">${esc(r.wing)}-${esc(r.room)}</span></td>
-              <td class="px-3 py-2.5 text-xs font-medium text-slate-800">${esc(r.name)}${c?.note ? `<div class="text-[10px] text-slate-400">${esc(c.note)}</div>` : ''}</td>
+              <td class="px-3 py-2.5 text-xs font-medium text-slate-800">${esc(r.name)}</td>
+              <td class="px-3 py-2.5 text-xs font-medium text-slate-600">${c ? esc(c.note || 'Society') : '<span class="text-slate-300">-</span>'}</td>
               <td class="px-3 py-2.5 text-right whitespace-nowrap text-xs font-bold ${c ? 'text-emerald-700' : 'text-red-600'}">${c ? fmtINR(c.amount) + ' ✓' : 'Due'}</td>
             </tr>`;
         }).join('')}
@@ -1457,46 +1536,60 @@ function renderFundDetailPage() {
 function exportFundReport(fundId, format) {
   const f = state.funds.find(x => x.id === fundId);
   if (!f) return;
+  const bName = (state.settings.building_name || 'Chamundai Building').trim();
   const cMap = {};
   state.fundContribs.filter(c => c.fund_id === f.id).forEach(c => { cMap[c.resident_id] = c; });
   const activeRes = state.residents.filter(r => !r.is_cut);
+  const paidCnt = activeRes.filter(r => cMap[r.id]).length;
   const col = state.fundContribs.filter(c => c.fund_id === f.id).reduce((a, c) => a + Number(c.amount || 0), 0);
+  const dueAmt = Math.max(0, Number(f.target_amount || 0) - col);
+  const todayStr = fmtDate(new Date().toISOString());
 
   if (format === 'IMG') {
     const canvas = document.createElement('canvas');
     canvas.width = 1240; canvas.height = 1754;
     const ctx = canvas.getContext('2d');
     ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, 1240, 1754);
-    ctx.fillStyle = '#065f46'; ctx.fillRect(0, 0, 1240, 150);
-    ctx.fillStyle = '#ffffff'; ctx.textAlign = 'center';
-    ctx.font = '700 36px Roboto, Arial, sans-serif';
-    ctx.fillText(f.title, 620, 72);
-    ctx.font = '700 22px Roboto, Arial, sans-serif';
-    ctx.fillText(`Collected: Rs. ${col.toLocaleString('en-IN')} / Target: Rs. ${Number(f.target_amount).toLocaleString('en-IN')}`, 620, 118);
 
-    const rowH = Math.max(24, Math.min(34, Math.floor(1520 / Math.max(activeRes.length + 1, 1))));
-    let y = 185;
-    ctx.fillStyle = '#0f172a'; ctx.fillRect(50, y, 1140, 38);
-    ctx.fillStyle = '#ffffff'; ctx.font = '700 18px Roboto, Arial, sans-serif';
-    ctx.textAlign = 'left'; ctx.fillText('Flat', 70, y + 25);
-    ctx.fillText('Resident', 190, y + 25);
-    ctx.fillText('Note', 680, y + 25);
-    ctx.textAlign = 'right'; ctx.fillText('Status', 1170, y + 25);
+    // Header banner
+    ctx.fillStyle = '#065f46'; ctx.fillRect(0, 0, 1240, 160);
+    ctx.fillStyle = '#a7f3d0'; ctx.textAlign = 'center';
+    ctx.font = '700 18px Roboto, Arial, sans-serif';
+    ctx.fillText(`${bName.toUpperCase()}  •  ${todayStr}`, 620, 46);
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '900 36px Roboto, Arial, sans-serif';
+    ctx.fillText(f.title, 620, 94);
+    ctx.font = '700 20px Roboto, Arial, sans-serif';
+    ctx.fillText(`Paid: ${paidCnt}/${activeRes.length} Flats   |   Collected: Rs. ${col.toLocaleString('en-IN')}   |   Due: Rs. ${dueAmt.toLocaleString('en-IN')}`, 620, 134);
+
+    const rowH = Math.max(24, Math.min(31, Math.floor(1500 / Math.max(activeRes.length + 1, 1))));
+    let y = 188;
+    ctx.fillStyle = '#0f172a'; ctx.fillRect(46, y, 1148, 38);
+    ctx.fillStyle = '#ffffff'; ctx.font = '700 17px Roboto, Arial, sans-serif';
+    ctx.textAlign = 'left';
+    ctx.fillText('Flat', 64, y + 25);
+    ctx.fillText('Resident', 175, y + 25);
+    ctx.fillText('Paid To / Note', 670, y + 25);
+    ctx.textAlign = 'right';
+    ctx.fillText('Status', 1176, y + 25);
     y += 38;
 
     activeRes.forEach((r, idx) => {
       const c = cMap[r.id];
       ctx.fillStyle = c ? '#ecfdf5' : (idx % 2 ? '#f8fafc' : '#ffffff');
-      ctx.fillRect(50, y, 1140, rowH);
-      ctx.strokeStyle = '#e2e8f0'; ctx.strokeRect(50, y, 1140, rowH);
-      ctx.fillStyle = '#0f172a'; ctx.font = '500 16px Roboto, Arial, sans-serif';
+      ctx.fillRect(46, y, 1148, rowH);
+      ctx.strokeStyle = '#e2e8f0'; ctx.strokeRect(46, y, 1148, rowH);
+      ctx.fillStyle = '#0f172a'; ctx.font = '700 15px Roboto, Arial, sans-serif';
       ctx.textAlign = 'left';
-      ctx.fillText(`${r.wing}-${r.room}`, 70, y + rowH * 0.65);
-      ctx.fillText(r.name.slice(0, 32), 190, y + rowH * 0.65);
-      ctx.fillText((c?.note || '-').slice(0, 22), 680, y + rowH * 0.65);
+      ctx.fillText(`${r.wing}-${r.room}`, 64, y + rowH * 0.66);
+      ctx.font = '500 15px Roboto, Arial, sans-serif';
+      ctx.fillText(r.name.slice(0, 34), 175, y + rowH * 0.66);
+      ctx.fillStyle = '#475569';
+      ctx.fillText((c ? (c.note || 'Society') : '-').slice(0, 26), 670, y + rowH * 0.66);
       ctx.textAlign = 'right';
+      ctx.font = '700 15px Roboto, Arial, sans-serif';
       ctx.fillStyle = c ? '#047857' : '#dc2626';
-      ctx.fillText(c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`, 1170, y + rowH * 0.65);
+      ctx.fillText(c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`, 1176, y + rowH * 0.66);
       y += rowH;
     });
 
@@ -1512,21 +1605,30 @@ function exportFundReport(fundId, format) {
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  doc.setFillColor(6, 95, 70); doc.rect(0, 0, 210, 24, 'F');
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
-  doc.text(f.title, 105, 10, { align: 'center' });
+  doc.setFillColor(6, 95, 70); doc.rect(0, 0, 210, 28, 'F');
+  doc.setTextColor(209, 250, 229); doc.setFont('helvetica', 'bold'); doc.setFontSize(8.5);
+  doc.text(`${bName.toUpperCase()}  •  ${todayStr}`, 105, 8, { align: 'center' });
+  doc.setTextColor(255, 255, 255); doc.setFontSize(14);
+  doc.text(f.title, 105, 16, { align: 'center' });
   doc.setFontSize(9);
-  doc.text(`Collected: Rs. ${col.toLocaleString('en-IN')} | Target: Rs. ${Number(f.target_amount).toLocaleString('en-IN')}`, 105, 18, { align: 'center' });
+  doc.text(`Paid: ${paidCnt}/${activeRes.length} Flats  |  Collected: Rs. ${col.toLocaleString('en-IN')}  |  Due: Rs. ${dueAmt.toLocaleString('en-IN')}`, 105, 23, { align: 'center' });
+
   doc.autoTable({
-    startY: 30,
-    head: [['#', 'Flat', 'Resident', 'Note', 'Status']],
+    startY: 33,
+    head: [['#', 'Flat', 'Resident', 'Paid To / Note', 'Status']],
     body: activeRes.map((r, i) => {
       const c = cMap[r.id];
-      return [i + 1, `${r.wing}-${r.room}`, r.name, c?.note || '-', c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`];
+      return [i + 1, `${r.wing}-${r.room}`, r.name, c ? (c.note || 'Society') : '-', c ? `PAID Rs.${c.amount}` : `DUE Rs.${f.per_flat_amount}`];
     }),
     theme: 'grid',
-    headStyles: { fillColor: [6, 95, 70], fontSize: 9 },
-    styles: { fontSize: 8.5, cellPadding: 2.5 }
+    headStyles: { fillColor: [15, 23, 42], fontSize: 8.5 },
+    styles: { fontSize: 8.2, cellPadding: 2.2 },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index === 4) {
+        data.cell.styles.fontStyle = 'bold';
+        data.cell.styles.textColor = String(data.cell.raw).startsWith('PAID') ? [4, 120, 87] : [220, 38, 38];
+      }
+    }
   });
   doc.save(`${f.title.replace(/\s+/g, '_')}.pdf`);
   showToast('Fund PDF downloaded');
@@ -1584,32 +1686,34 @@ async function openFundContribModal(fundId, resId, defAmt) {
   const r = state.residents.find(x => x.id === resId);
   const ex = state.fundContribs.find(c => c.fund_id === fundId && c.resident_id === resId);
 
-  if (ex) {
-    openModal(`
-      <div class="text-xs font-bold text-emerald-700">${esc(f.title)}</div>
-      <h3 class="font-bold text-lg">${esc(r.wing)}-${esc(r.room)} • ${esc(r.name)}</h3>
-      <div class="space-y-2.5 mt-3 text-sm">
-        <div><label class="text-xs text-slate-500">Amount (₹)</label><input id="fcAmt" type="number" value="${ex.amount}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 font-bold mt-0.5"></div>
-        <div><label class="text-xs text-slate-500">UTR / Ref</label><input id="fcUtr" type="text" value="${esc(ex.utr_number || '')}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 mt-0.5"></div>
-      </div>
-      <div class="grid grid-cols-2 gap-2 mt-4">
-        <button onclick="openFundDetail('${fundId}')" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Back</button>
-        <button onclick="updateFundContrib('${ex.id}','${fundId}','${esc(r.wing)}-${esc(r.room)}','${esc(f.title)}')" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Update</button>
-      </div>
-    `);
-    return;
-  }
-
   openModal(`
     <div class="text-xs font-bold text-emerald-700">${esc(f.title)}</div>
-    <h3 class="font-bold text-lg">${esc(r.wing)}-${esc(r.room)} • ${esc(r.name)}</h3>
+    <h3 class="font-bold text-lg text-slate-900">${esc(r.wing)}-${esc(r.room)} • ${esc(r.name)}</h3>
     <div class="space-y-2.5 mt-3 text-sm">
-      <div><label class="text-xs text-slate-500">Amount (₹)</label><input id="fcAmt" type="number" value="${defAmt}" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 font-bold mt-0.5"></div>
-      <div><label class="text-xs text-slate-500">UTR / Ref (Optional)</label><input id="fcUtr" type="text" placeholder="Transaction ID" class="w-full h-10 px-2.5 rounded-lg border border-slate-200 mt-0.5"></div>
+      <div>
+        <label class="text-xs text-slate-500">Amount (₹)</label>
+        <input id="fcAmt" type="number" value="${ex ? ex.amount : defAmt}" class="w-full h-10 px-3 rounded-xl border border-slate-200 font-bold mt-0.5">
+      </div>
+      <div>
+        <div class="flex items-center justify-between">
+          <label class="text-xs text-slate-500">Paid To / Note</label>
+          <div class="flex gap-1">
+            <button type="button" onclick="document.getElementById('fcNote').value='Paid to Society'" class="px-2 py-0.5 rounded-md bg-emerald-50 text-emerald-800 text-[11px] font-bold">Society</button>
+            <button type="button" onclick="document.getElementById('fcNote').value='Paid to Akshay'" class="px-2 py-0.5 rounded-md bg-slate-100 text-slate-700 text-[11px] font-bold">Akshay</button>
+          </div>
+        </div>
+        <input id="fcNote" type="text" value="${esc(ex?.note || 'Paid to Society')}" placeholder="Paid to Society / Note" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-1">
+      </div>
+      <div>
+        <label class="text-xs text-slate-500">UTR / Ref (Optional)</label>
+        <input id="fcUtr" type="text" value="${esc(ex?.utr_number || '')}" placeholder="Transaction ID" class="w-full h-10 px-3 rounded-xl border border-slate-200 mt-0.5">
+      </div>
     </div>
     <div class="grid grid-cols-2 gap-2 mt-4">
-      <button onclick="openFundDetail('${fundId}')" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Back</button>
-      <button onclick="saveFundContrib('${fundId}','${resId}')" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save</button>
+      <button onclick="closeModal()" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancel</button>
+      ${ex
+        ? `<button onclick="updateFundContrib('${ex.id}','${fundId}','${esc(r.wing)}-${esc(r.room)}','${esc(f.title)}')" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Update</button>`
+        : `<button onclick="saveFundContrib('${fundId}','${resId}')" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save Paid</button>`}
     </div>
   `);
 }
@@ -1617,34 +1721,37 @@ async function openFundContribModal(fundId, resId, defAmt) {
 
 async function updateFundContrib(contribId, fundId, flatLabel, fundTitle) {
   const amount = Number(document.getElementById('fcAmt').value) || 0;
+  const note = (document.getElementById('fcNote')?.value || '').trim();
   const utr_number = document.getElementById('fcUtr').value.trim();
   if (!amount) return;
   if (!(await askConfirm(`Update ${flatLabel} in ${fundTitle} to ${fmtINR(amount)}?`, 'Update', 'Update'))) return;
-  const { error } = await sb.from('fund_contributions').update({ amount, utr_number }).eq('id', contribId);
+  const { error } = await sb.from('fund_contributions').update({ amount, note, utr_number }).eq('id', contribId);
   if (error) { showToast(error.message); return; }
   await logAudit('Fund', 'UPDATE', `${fundTitle}: ${flatLabel}`, amount);
+  closeModal();
   showToast('Updated');
   await loadData();
-  if (ui.view === 'fund-detail') renderFundDetailPage(); else openFundPage(fundId);
 }
 
 async function saveFundContrib(fundId, resId) {
   const f = state.funds.find(x => x.id === fundId);
   const r = state.residents.find(x => x.id === resId);
   const amount = Number(document.getElementById('fcAmt').value) || 0;
+  const note = (document.getElementById('fcNote')?.value || '').trim();
   const utr_number = document.getElementById('fcUtr').value.trim();
   if (!amount) return;
+  if (!(await askConfirm(`Mark ${r.wing}-${r.room} (${r.name}) paid ${fmtINR(amount)}?`, 'Save Payment', 'Save'))) return;
 
   const { error } = await sb.from('fund_contributions').insert({
-    fund_id: fundId, resident_id: resId, amount, payment_mode: 'UPI', utr_number,
+    fund_id: fundId, resident_id: resId, amount, payment_mode: 'UPI', utr_number, note,
     paid_at: new Date().toISOString(),
     created_by_name: currentProfile.full_name, created_by_email: currentProfile.email
   });
   if (error) { showToast(error.message); return; }
   await logAudit('Fund', 'ADD', `${f.title}: ${r.wing}-${r.room}`, amount);
+  closeModal();
   showToast('Saved');
   await loadData();
-  if (ui.view === 'fund-detail') renderFundDetailPage(); else openFundPage(fundId);
 }
 
 // -------------------- REPORTS & AUTOMATED GMAIL + PDF --------------------
