@@ -117,17 +117,21 @@
             <div class="w-full h-2 bg-slate-100 rounded-full overflow-hidden my-3">
               <div id="curMaintBar" class="h-full bg-emerald-700 rounded-full transition-all" style="width:0%"></div>
             </div>
-            <div class="grid grid-cols-3 gap-2 text-center">
+            <div class="grid grid-cols-2 sm:grid-cols-4 gap-2 text-center">
               <div onclick="navigate('maintenance')" class="rounded-2xl bg-emerald-50/80 hover:bg-emerald-100/70 p-2.5 cursor-pointer transition">
-                <div class="text-xs text-emerald-700 font-medium">Paid</div>
+                <div class="text-[11px] text-emerald-700 font-medium">Maint. In</div>
                 <div id="curMaintCol" class="font-bold text-sm text-emerald-950 mt-0.5">₹0</div>
               </div>
+              <div onclick="navigate('funds')" class="rounded-2xl bg-green-50 hover:bg-green-100/80 p-2.5 cursor-pointer transition">
+                <div class="text-[11px] text-green-700 font-medium">Funds In</div>
+                <div id="curFundCol" class="font-bold text-sm text-green-900 mt-0.5">₹0</div>
+              </div>
               <div onclick="navigate('maintenance')" class="rounded-2xl bg-red-50/80 hover:bg-red-100/70 p-2.5 cursor-pointer transition">
-                <div class="text-xs text-red-600 font-medium">Due</div>
+                <div class="text-[11px] text-red-600 font-medium">Due</div>
                 <div id="curMaintPen" class="font-bold text-sm text-red-800 mt-0.5">₹0</div>
               </div>
               <div onclick="navigate('expenses')" class="rounded-2xl bg-slate-100 hover:bg-slate-200/80 p-2.5 cursor-pointer transition">
-                <div class="text-xs text-slate-600 font-medium">Expenses</div>
+                <div class="text-[11px] text-slate-600 font-medium">Expenses</div>
                 <div id="curMonthExp" class="font-bold text-sm text-slate-900 mt-0.5">₹0</div>
               </div>
             </div>
@@ -328,8 +332,17 @@
             </div>
           </div>
 
-          <!-- Expenses & Special Funds Reports -->
+          <!-- Individual Receipt, Expenses & Special Funds Reports -->
           <div class="space-y-3.5">
+            <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm space-y-2.5">
+              <div class="text-xs font-bold text-emerald-800 uppercase tracking-wider">Individual Receipt</div>
+              <select id="repReceiptResident" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-medium bg-slate-50"></select>
+              <div class="grid grid-cols-2 gap-2">
+                <button onclick="downloadSelectedReceipt()" class="h-9 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold">Download PDF</button>
+                <button onclick="mailSelectedReceipt()" class="h-9 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Mail Receipt</button>
+              </div>
+            </div>
+
             <div class="bg-white rounded-3xl p-4 border border-slate-200/80 shadow-sm">
               <div class="flex items-center justify-between">
                 <div>
@@ -372,11 +385,15 @@
               <input id="emailToField" type="email" placeholder="society@gmail.com" class="w-full h-10 px-3 rounded-xl border border-slate-200 text-sm font-medium mt-0.5">
             </div>
             <div>
-              <div class="flex justify-between text-xs text-slate-500 mb-1">
-                <span>BCC</span>
-                <span id="bccCountLabel" class="font-bold text-emerald-800">0</span>
+              <div class="flex items-center justify-between text-xs text-slate-500 mb-1">
+                <span>BCC Recipients (<span id="bccCountLabel" class="font-bold text-emerald-800">0</span>)</span>
+                <button type="button" onclick="copyBccEmails()" class="px-2 py-0.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-[11px] font-bold">Copy BCC</button>
               </div>
               <div id="emailRecipientChips" class="flex flex-wrap gap-1.5 max-h-28 overflow-y-auto p-2 rounded-xl bg-slate-50 border border-slate-200"></div>
+              <div class="flex gap-1.5 mt-1.5">
+                <input id="extraBccInput" type="email" placeholder="Add email to BCC..." class="flex-1 h-9 px-3 rounded-xl border border-slate-200 text-xs bg-white">
+                <button type="button" onclick="addExtraBccEmail()" class="px-3 h-9 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-bold">+ Add</button>
+              </div>
             </div>
             <div>
               <label class="text-xs font-medium text-slate-500">Subject</label>

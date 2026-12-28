@@ -106,6 +106,36 @@ function savePresets(list) {
 
 // -------------------- HELPERS --------------------
 const pad2 = (n) => String(n).padStart(2, '0');
+const SOCIETY_ADDRESS = 'Jai Mata Di Complex, Kasheli, Kalher, Bhiwandi - 421302';
+
+function fundContribMonthKey(c) {
+  const iso = c?.paid_at || c?.created_at;
+  if (iso && String(iso).length >= 7) return String(iso).slice(0, 7);
+  return currentMonthKey();
+}
+
+function amountInWordsINR(num) {
+  const n = Math.round(Number(num) || 0);
+  if (n === 0) return 'Rupees Zero Only';
+  const ones = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten',
+    'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen'];
+  const tens = ['', '', 'Twenty', 'Thirty', 'Forty', 'Fifty', 'Sixty', 'Seventy', 'Eighty', 'Ninety'];
+  const twoDigits = (x) => x < 20 ? ones[x] : (tens[Math.floor(x / 10)] + (x % 10 ? ' ' + ones[x % 10] : ''));
+  const threeDigits = (x) => {
+    const h = Math.floor(x / 100), r = x % 100;
+    return (h ? ones[h] + ' Hundred' + (r ? ' ' : '') : '') + (r ? twoDigits(r) : '');
+  };
+  let rem = n, parts = [];
+  const cr = Math.floor(rem / 10000000); rem %= 10000000;
+  const lk = Math.floor(rem / 100000); rem %= 100000;
+  const th = Math.floor(rem / 1000); rem %= 1000;
+  if (cr) parts.push(twoDigits(cr) + ' Crore');
+  if (lk) parts.push(twoDigits(lk) + ' Lakh');
+  if (th) parts.push(twoDigits(th) + ' Thousand');
+  if (rem) parts.push(threeDigits(rem));
+  return 'Rupees ' + parts.join(' ') + ' Only';
+}
+
 const fmtINR = (n) => '₹' + Math.round(Number(n) || 0).toLocaleString('en-IN');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
 
@@ -242,6 +272,7 @@ function getAvailableMonthsFor(source) {
     state.payments.forEach(p => { if (p.month_key) dataMonths.add(p.month_key); });
     state.expenses.forEach(e => { if (e.month_key) dataMonths.add(e.month_key); });
     state.staffPayments.forEach(s => { if (s.month_key) dataMonths.add(s.month_key); });
+    state.fundContribs.forEach(c => { dataMonths.add(fundContribMonthKey(c)); });
   }
 
   return last12.filter(k => dataMonths.has(k));
@@ -570,14 +601,21 @@ function renderHome() {
   document.getElementById('curMonthLabel').textContent = monthLabel(curMk);
   document.getElementById('curMaintFlats').textContent = `${activeRes.length - pendingCnt}/${activeRes.length} Paid`;
   document.getElementById('curMaintBar').style.width = `${pct}%`;
+  const curFundIn = state.fundContribs
+    .filter(c => fundContribMonthKey(c) === curMk)
+    .reduce((a, c) => a + Number(c.amount || 0), 0);
+
   document.getElementById('curMaintCol').textContent = fmtINR(curCol);
+  const cfEl = document.getElementById('curFundCol');
+  if (cfEl) cfEl.textContent = fmtINR(curFundIn);
   document.getElementById('curMaintPen').textContent = fmtINR(pendingCnt * rate);
   document.getElementById('curMonthExp').textContent = fmtINR(curExp);
 
-  // 6-Month Cashflow Chart on Home
+  // 6-Month Cashflow Chart on Home (Includes Maintenance + Special Funds in Green)
   const last6 = getLast12MonthKeys().slice(0, 6).reverse();
   const labels6 = last6.map(m => monthLabel(m).split(' ')[0]);
-  const in6 = last6.map(m => state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0));
+  const maintIn6 = last6.map(m => state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0));
+  const fundIn6 = last6.map(m => state.fundContribs.filter(c => fundContribMonthKey(c) === m).reduce((a, c) => a + Number(c.amount || 0), 0));
   const out6 = last6.map(m =>
     state.expenses.filter(e => e.month_key === m).reduce((a, e) => a + Number(e.amount || 0), 0)
     + state.staffPayments.filter(s => s.month_key === m).reduce((a, s) => a + Number(s.amount || 0), 0)
@@ -590,8 +628,9 @@ function renderHome() {
       data: {
         labels: labels6,
         datasets: [
-          { label: 'In', data: in6, backgroundColor: '#059669', borderRadius: 6, maxBarThickness: 22 },
-          { label: 'Out', data: out6, backgroundColor: '#e11d48', borderRadius: 6, maxBarThickness: 22 }
+          { label: 'Maint. In', data: maintIn6, backgroundColor: '#059669', borderRadius: 5, maxBarThickness: 22, stack: 'inflow' },
+          { label: 'Funds In', data: fundIn6, backgroundColor: '#22c55e', borderRadius: 5, maxBarThickness: 22, stack: 'inflow' },
+          { label: 'Out', data: out6, backgroundColor: '#e11d48', borderRadius: 5, maxBarThickness: 22, stack: 'outflow' }
         ]
       },
       options: {
@@ -765,7 +804,8 @@ function openMaintModal(resId, mk) {
                 ${ex.note ? `<div><strong>Note:</strong> ${esc(ex.note)}</div>` : ''}`
              : `<div class="text-red-600 font-bold">Pending (${fmtINR(rate)})</div>`}
       </div>
-      <button onclick="closeModal()" class="mt-4 w-full h-10 rounded-xl bg-slate-900 text-white text-sm font-bold">Close</button>
+      ${ex ? `<button onclick="downloadReceiptPdf('${r.id}','${mk}')" class="mt-4 w-full h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Download Receipt PDF</button>` : ''}
+      <button onclick="closeModal()" class="mt-2 w-full h-10 rounded-xl bg-slate-900 text-white text-sm font-bold">Close</button>
     `);
     return;
   }
@@ -790,6 +830,11 @@ function openMaintModal(resId, mk) {
       <button onclick="closeModal()" class="h-10 rounded-xl bg-slate-100 text-slate-700 text-sm font-bold">Cancel</button>
       <button onclick="saveMaintPayment('${r.id}','${mk}',${ex ? `'${ex.id}'` : 'null'})" class="h-10 rounded-xl bg-emerald-800 text-white text-sm font-bold">Save Paid</button>
     </div>
+    ${ex ? `
+    <div class="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100">
+      <button onclick="downloadReceiptPdf('${r.id}','${mk}')" class="h-9 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-800 text-xs font-bold">Receipt PDF</button>
+      <button onclick="mailReceiptPdf('${r.id}','${mk}')" class="h-9 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Mail Receipt</button>
+    </div>` : ''}
     
   `);
 }
@@ -813,9 +858,20 @@ async function saveMaintPayment(resId, mk, exId) {
 
   if (error) { showToast(error.message); return; }
   await logAudit('Maintenance', exId ? 'UPDATE' : 'ADD', `${r.wing}-${r.room} ${r.name} (${mk})`, amount);
-  closeModal();
-  showToast('Saved');
+  showToast('Payment saved');
   await loadData();
+  openModal(`
+    <div class="text-center py-1">
+      <div class="w-11 h-11 mx-auto rounded-full bg-emerald-100 text-emerald-800 flex items-center justify-center font-black text-lg mb-2">✓</div>
+      <h3 class="font-bold text-base text-slate-900">Maintenance Saved</h3>
+      <div class="text-xs text-slate-500 mt-1">${esc(r.wing)}-${esc(r.room)} • ${esc(r.name)} (${fmtINR(amount)})</div>
+      <div class="grid grid-cols-2 gap-2 mt-4">
+        <button onclick="downloadReceiptPdf('${r.id}','${mk}')" class="h-10 rounded-xl bg-emerald-800 hover:bg-emerald-900 text-white text-xs font-bold">Receipt PDF</button>
+        <button onclick="mailReceiptPdf('${r.id}','${mk}')" class="h-10 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs font-bold">Mail Receipt</button>
+      </div>
+      <button onclick="closeModal()" class="mt-2 w-full h-9 rounded-xl bg-slate-100 text-slate-700 text-xs font-bold">Done</button>
+    </div>
+  `);
 }
 
 async function deleteMaintPayment(payId, flat, mk) {
@@ -1798,12 +1854,43 @@ function getAllEmailPool() {
   state.residents.filter(r => r.email).forEach(r => {
     if (!pool.has(r.email.toLowerCase())) pool.set(r.email.toLowerCase(), `${r.wing}-${r.room} ${r.name}`);
   });
+  getExtraBccList().forEach(em => {
+    if (!pool.has(em.toLowerCase())) pool.set(em.toLowerCase(), em);
+  });
   return pool;
 }
 
 let _recipientsAutoInit = false;
 
+function renderReceiptResidentDropdown() {
+  const sel = document.getElementById('repReceiptResident');
+  if (!sel) return;
+  const mk = document.getElementById('repMonthPicker')?.value || currentMonthKey();
+  const paidIds = new Set(state.payments.filter(p => p.month_key === mk).map(p => p.resident_id));
+  const paidList = state.residents.filter(r => !r.is_cut && paidIds.has(r.id));
+  if (!paidList.length) {
+    sel.innerHTML = `<option value="">No paid flats in ${monthLabel(mk)}</option>`;
+  } else {
+    sel.innerHTML = paidList.map(r => `<option value="${r.id}">${esc(r.wing)}-${esc(r.room)} • ${esc(r.name)}${r.email ? '' : ' (no email)'}</option>`).join('');
+  }
+}
+
+function downloadSelectedReceipt() {
+  const resId = document.getElementById('repReceiptResident')?.value;
+  const mk = document.getElementById('repMonthPicker')?.value || currentMonthKey();
+  if (!resId) { showToast('No paid resident selected'); return; }
+  downloadReceiptPdf(resId, mk);
+}
+
+function mailSelectedReceipt() {
+  const resId = document.getElementById('repReceiptResident')?.value;
+  const mk = document.getElementById('repMonthPicker')?.value || currentMonthKey();
+  if (!resId) { showToast('No paid resident selected'); return; }
+  mailReceiptPdf(resId, mk);
+}
+
 function renderReportsPage() {
+  renderReceiptResidentDropdown();
   const box = document.getElementById('reportFundsList');
   if (!box) return;
   if (!state.funds.length) {
@@ -1867,6 +1954,7 @@ function toggleRecipient(em) {
 }
 
 function refreshEmailDraft() {
+  renderReceiptResidentDropdown();
   const mk = (ui.view === 'mail' ? document.getElementById('mailMonthPicker')?.value : document.getElementById('repMonthPicker')?.value) || currentMonthKey();
   const rate = Number(state.settings.monthly_rate) || 1500;
   const activeRes = state.residents.filter(r => !r.is_cut);
@@ -1882,9 +1970,10 @@ function refreshEmailDraft() {
 Monthly financial summary for Chamundai Building (${monthLabel(mk)}):
 
 • Maintenance Collected: ${fmtINR(maintIn)} (${pays.length}/${activeRes.length} Flats Paid)
+• Special Funds Received: ${fmtINR(state.fundContribs.filter(c => fundContribMonthKey(c) === mk).reduce((a, c) => a + Number(c.amount || 0), 0))}
 • Pending Maintenance: ${fmtINR((activeRes.length - pays.length) * rate)}
 • Total Expenses & Salaries: ${fmtINR(expOut)}
-• Month Net: ${fmtINR(maintIn - expOut)}
+• Month Net: ${fmtINR(maintIn + state.fundContribs.filter(c => fundContribMonthKey(c) === mk).reduce((a, c) => a + Number(c.amount || 0), 0) - expOut)}
 
 Detailed PDF report is attached.
 
@@ -1899,26 +1988,72 @@ function toBase64Url(str) {
   return btoa(binary).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 }
 
+function getExtraBccList() {
+  try {
+    const s = JSON.parse(localStorage.getItem('chamundai_extra_bcc') || '[]');
+    return Array.isArray(s) ? s : [];
+  } catch { return []; }
+}
+
+function addExtraBccEmail() {
+  const inp = document.getElementById('extraBccInput');
+  const em = (inp?.value || '').trim().toLowerCase();
+  if (!em || !em.includes('@')) { showToast('Enter a valid email'); return; }
+  const extras = getExtraBccList();
+  if (!extras.includes(em)) {
+    extras.push(em);
+    localStorage.setItem('chamundai_extra_bcc', JSON.stringify(extras));
+  }
+  ui.selectedEmailRecipients.add(em);
+  inp.value = '';
+  renderMailPage();
+  showToast('Email added to BCC');
+}
+
+function getEffectiveBccList() {
+  const toEmail = (document.getElementById('emailToField')?.value || '').trim().toLowerCase();
+  const allSel = [...ui.selectedEmailRecipients].map(e => e.trim()).filter(Boolean);
+  // Only filter out toEmail if there are other recipients; otherwise keep it so BCC isn't blank
+  const filtered = allSel.filter(e => e.toLowerCase() !== toEmail);
+  return filtered.length ? filtered : allSel;
+}
+
+async function copyBccEmails() {
+  const list = getEffectiveBccList();
+  if (!list.length) { showToast('No BCC emails selected'); return; }
+  try {
+    await navigator.clipboard.writeText(list.join(', '));
+    showToast(`Copied ${list.length} BCC email(s)`);
+  } catch {
+    showToast(list.join(', '));
+  }
+}
+
 async function openGmailWithPdf() {
   const toEmail = (document.getElementById('emailToField')?.value || currentProfile.email).trim();
   if (toEmail) localStorage.setItem('chamundai_society_to_email', toEmail);
 
-  const recipients = [...ui.selectedEmailRecipients].filter(em => em.toLowerCase() !== toEmail.toLowerCase());
+  const bccList = getEffectiveBccList();
+  const bccStr = bccList.join(',');
   const mk = (ui.view === 'mail' ? document.getElementById('mailMonthPicker')?.value : document.getElementById('repMonthPicker')?.value) || currentMonthKey();
   const { doc, filename } = buildPdfDoc('TOTAL', mk);
   const subjectText = document.getElementById('emailSubject').value.trim();
   const bodyText = document.getElementById('emailBody').value.trim();
 
-  // 1. Download PDF immediately
+  // 1. Direct PDF download (Modern Emerald)
   doc.save(filename);
 
-  await logAudit('Settings', 'ADD', `Mail + PDF (${mk}) to ${recipients.length + 1}`, null);
-  showToast('PDF downloaded — attach in Gmail & Send');
+  // 2. Auto-copy BCC list as backup in case mobile Gmail strips BCC
+  if (bccStr && navigator.clipboard) {
+    navigator.clipboard.writeText(bccList.join(', ')).catch(() => {});
+  }
+
+  await logAudit('Settings', 'ADD', `Mail + PDF (${mk}) to ${bccList.length} BCC`, null);
+  showToast(bccList.length ? 'PDF downloaded & BCC copied — attach PDF in Gmail' : 'PDF downloaded — attach in Gmail');
 
   const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
-  const bccStr = recipients.join(',');
 
-  // 2. Directly open Gmail with To, BCC, Subject & Body prefilled
+  // 3. Open Gmail with To, BCC, Subject & Body
   if (isMobile) {
     const params = [];
     if (bccStr) params.push(`bcc=${encodeURIComponent(bccStr)}`);
@@ -1934,17 +2069,19 @@ async function openGmailWithPdf() {
 // -------------------- ANALYSIS --------------------
 function renderAnalysis() {
   const mk = document.getElementById('anMonthPicker').value || currentMonthKey();
-  const mIn = state.payments.filter(p => p.month_key === mk).reduce((a, p) => a + Number(p.amount || 0), 0);
+  const mMaint = state.payments.filter(p => p.month_key === mk).reduce((a, p) => a + Number(p.amount || 0), 0);
+  const mFund = state.fundContribs.filter(c => fundContribMonthKey(c) === mk).reduce((a, c) => a + Number(c.amount || 0), 0);
+  const mIn = mMaint + mFund;
   const mReg = state.expenses.filter(e => e.month_key === mk && normalizeExpType(e.category) === 'Regular').reduce((a, e) => a + Number(e.amount || 0), 0);
   const mIrreg = state.expenses.filter(e => e.month_key === mk && normalizeExpType(e.category) === 'Irregular').reduce((a, e) => a + Number(e.amount || 0), 0);
   const mSal = state.staffPayments.filter(s => s.month_key === mk).reduce((a, s) => a + Number(s.amount || 0), 0);
   const mNet = mIn - (mReg + mIrreg + mSal);
 
   document.getElementById('anMonthBox').innerHTML = `
-    <div class="p-2.5 rounded-xl bg-emerald-50"><div class="text-xs text-slate-500">Maintenance</div><div class="font-bold text-base text-emerald-800">${fmtINR(mIn)}</div></div>
+    <div class="p-2.5 rounded-xl bg-emerald-50"><div class="text-xs text-slate-500">Maintenance</div><div class="font-bold text-base text-emerald-800">${fmtINR(mMaint)}</div></div>
+    <div class="p-2.5 rounded-xl bg-green-50"><div class="text-xs text-slate-500">Special Funds</div><div class="font-bold text-base text-green-700">${fmtINR(mFund)}</div></div>
     <div class="p-2.5 rounded-xl bg-amber-50"><div class="text-xs text-slate-500">Staff Salary</div><div class="font-bold text-base text-amber-800">${fmtINR(mSal)}</div></div>
-    <div class="p-2.5 rounded-xl bg-slate-100"><div class="text-xs text-slate-500">Regular Exp.</div><div class="font-bold text-base text-slate-800">${fmtINR(mReg)}</div></div>
-    <div class="p-2.5 rounded-xl bg-red-50"><div class="text-xs text-slate-500">Irregular Exp.</div><div class="font-bold text-base text-red-700">${fmtINR(mIrreg)}</div></div>
+    <div class="p-2.5 rounded-xl bg-slate-100"><div class="text-xs text-slate-500">Expenses</div><div class="font-bold text-base text-red-700">${fmtINR(mReg + mIrreg)}</div></div>
     <div class="col-span-2 p-2.5 rounded-xl bg-slate-900 text-white flex justify-between font-bold">
       <span>Net</span><span>${mNet >= 0 ? '+' : ''}${fmtINR(mNet)}</span>
     </div>`;
@@ -1957,7 +2094,9 @@ function renderAnalysis() {
 
   let fyIn = 0, fyOut = 0;
   const rows = months.map(m => {
-    const inc = state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0);
+    const incMaint = state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0);
+    const incFund = state.fundContribs.filter(c => fundContribMonthKey(c) === m).reduce((a, c) => a + Number(c.amount || 0), 0);
+    const inc = incMaint + incFund;
     const out = state.expenses.filter(e => e.month_key === m).reduce((a, e) => a + Number(e.amount || 0), 0)
       + state.staffPayments.filter(s => s.month_key === m).reduce((a, s) => a + Number(s.amount || 0), 0);
     fyIn += inc; fyOut += out;
@@ -1983,8 +2122,9 @@ function renderAnalysis() {
       data: {
         labels: months.map(m => monthLabel(m).split(' ')[0]),
         datasets: [
-          { label: 'In', data: months.map(m => state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0)), backgroundColor: '#059669', borderRadius: 5 },
-          { label: 'Out', data: months.map(m => state.expenses.filter(e => e.month_key === m).reduce((a, e) => a + Number(e.amount || 0), 0) + state.staffPayments.filter(s => s.month_key === m).reduce((a, s) => a + Number(s.amount || 0), 0)), backgroundColor: '#e11d48', borderRadius: 5 }
+          { label: 'Maint. In', data: months.map(m => state.payments.filter(p => p.month_key === m).reduce((a, p) => a + Number(p.amount || 0), 0)), backgroundColor: '#059669', borderRadius: 5, stack: 'inflow' },
+          { label: 'Funds In', data: months.map(m => state.fundContribs.filter(c => fundContribMonthKey(c) === m).reduce((a, c) => a + Number(c.amount || 0), 0)), backgroundColor: '#22c55e', borderRadius: 5, stack: 'inflow' },
+          { label: 'Out', data: months.map(m => state.expenses.filter(e => e.month_key === m).reduce((a, e) => a + Number(e.amount || 0), 0) + state.staffPayments.filter(s => s.month_key === m).reduce((a, s) => a + Number(s.amount || 0), 0)), backgroundColor: '#e11d48', borderRadius: 5, stack: 'outflow' }
         ]
       },
       options: {
@@ -2354,6 +2494,7 @@ async function saveResident(id) {
 
 // -------------------- PDF & A4 IMAGE EXPORT --------------------
 function buildPdfDoc(type, mk) {
+  const bName = (state.settings.building_name || 'Chamundai Building').trim();
   const rate = Number(state.settings.monthly_rate) || 1500;
   const activeRes = state.residents.filter(r => !r.is_cut);
   const payMap = {};
@@ -2363,30 +2504,283 @@ function buildPdfDoc(type, mk) {
   const pendingRows = activeRes.filter(r => !payMap[r.id]);
   const colAmt = paidRows.reduce((a, r) => a + Number(payMap[r.id].amount || 0), 0);
   const penAmt = pendingRows.length * rate;
+  const fundIn = state.fundContribs.filter(c => fundContribMonthKey(c) === mk).reduce((a, c) => a + Number(c.amount || 0), 0);
+  const mExps = state.expenses.filter(e => e.month_key === mk);
+  const mSals = state.staffPayments.filter(s => s.month_key === mk);
+  const expOut = mExps.reduce((a, e) => a + Number(e.amount || 0), 0) + mSals.reduce((a, s) => a + Number(s.amount || 0), 0);
+  const netAmt = colAmt + fundIn - expOut;
 
   const { jsPDF } = window.jspdf;
   const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
-  doc.setFillColor(type === 'PENDING' ? 185 : 6, type === 'PENDING' ? 28 : 95, type === 'PENDING' ? 28 : 70);
-  doc.rect(0, 0, 210, 24, 'F');
-  doc.setTextColor(255, 255, 255); doc.setFont('helvetica', 'bold'); doc.setFontSize(14);
-  doc.text('Chamundai Building — Maintenance Report', 105, 10, { align: 'center' });
-  doc.setFontSize(9);
-  doc.text(`${type} • ${monthLabel(mk)} | Collected: Rs. ${colAmt.toLocaleString('en-IN')} | Pending: Rs. ${penAmt.toLocaleString('en-IN')}`, 105, 18, { align: 'center' });
 
-  const targetRows = type === 'PAID' ? paidRows : (type === 'PENDING' ? pendingRows : [...paidRows, ...pendingRows]);
-  doc.autoTable({
-    startY: 30,
-    head: [['#', 'Flat', 'Resident', 'UTR / Mode', 'By', 'Status']],
-    body: targetRows.map((r, i) => {
-      const p = payMap[r.id];
-      return [i + 1, `${r.wing}-${r.room}`, r.name, p ? (p.utr_number || p.payment_mode) : '-', p ? p.created_by_name.split(' ')[0] : '-', p ? `PAID Rs.${p.amount}` : `PENDING Rs.${rate}`];
-    }),
-    theme: 'grid',
-    headStyles: { fillColor: type === 'PENDING' ? [220, 38, 38] : [6, 95, 70], fontSize: 9 },
-    styles: { fontSize: 8.5, cellPadding: 2.5 }
+  // Modern Emerald Top Header Banner
+  const isRed = type === 'PENDING';
+  doc.setFillColor(isRed ? 185 : 6, isRed ? 28 : 95, isRed ? 28 : 70);
+  doc.rect(0, 0, 210, 32, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(16);
+  doc.text(bName.toUpperCase(), 14, 13);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(209, 250, 229);
+  doc.text(SOCIETY_ADDRESS, 14, 19.5);
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  const repTitle = type === 'PAID' ? 'PAID FLATS REPORT' : (type === 'PENDING' ? 'DUE FLATS REPORT' : 'MONTHLY FINANCIAL REPORT');
+  doc.text(repTitle, 196, 13, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.text(`${monthLabel(mk)}  |  Date: ${fmtDate(new Date().toISOString())}`, 196, 19.5, { align: 'right' });
+
+  // Summary KPI Cards Row
+  const cards = [
+    { lbl: 'MAINTENANCE IN', val: `Rs. ${colAmt.toLocaleString('en-IN')}`, sub: `${paidRows.length}/${activeRes.length} Paid`, bg: [236, 253, 245], tc: [6, 95, 70] },
+    { lbl: 'SPECIAL FUNDS IN', val: `Rs. ${fundIn.toLocaleString('en-IN')}`, sub: 'Fund Collection', bg: [240, 253, 244], tc: [21, 128, 61] },
+    { lbl: 'EXPENSES & SALARY', val: `Rs. ${expOut.toLocaleString('en-IN')}`, sub: `${mExps.length + mSals.length} Entries`, bg: [254, 242, 242], tc: [185, 28, 28] },
+    { lbl: 'NET CASHFLOW', val: `${netAmt >= 0 ? '+' : ''}Rs. ${netAmt.toLocaleString('en-IN')}`, sub: `Due: Rs. ${penAmt.toLocaleString('en-IN')}`, bg: [241, 245, 249], tc: [15, 23, 42] }
+  ];
+  cards.forEach((c, idx) => {
+    const x = 14 + idx * 46;
+    doc.setFillColor(...c.bg);
+    doc.roundedRect(x, 37, 43, 18, 2, 2, 'F');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(6.5);
+    doc.setTextColor(100, 116, 139);
+    doc.text(c.lbl, x + 3, 42);
+    doc.setFontSize(9.5);
+    doc.setTextColor(...c.tc);
+    doc.text(c.val, x + 3, 48);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(6.8);
+    doc.setTextColor(100, 116, 139);
+    doc.text(c.sub, x + 3, 52.8);
   });
 
+  // Flat-wise Maintenance Table
+  const targetRows = type === 'PAID' ? paidRows : (type === 'PENDING' ? pendingRows : [...paidRows, ...pendingRows]);
+  doc.autoTable({
+    startY: 60,
+    head: [['#', 'Flat', 'Resident Name', 'Date', 'Mode / UTR', 'Status']],
+    body: targetRows.map((r, i) => {
+      const p = payMap[r.id];
+      return [
+        i + 1,
+        `${r.wing}-${r.room}`,
+        r.name,
+        p ? fmtDate(p.paid_at) : '-',
+        p ? (p.utr_number ? `${p.payment_mode} (${p.utr_number})` : p.payment_mode) : '-',
+        p ? `PAID Rs.${p.amount}` : `DUE Rs.${rate}`
+      ];
+    }),
+    theme: 'grid',
+    headStyles: { fillColor: isRed ? [185, 28, 28] : [6, 95, 70], fontSize: 8.2, textColor: [255, 255, 255] },
+    styles: { fontSize: 8, cellPadding: 2.2, lineColor: [226, 232, 240] },
+    alternateRowStyles: { fillColor: [248, 250, 252] },
+    didParseCell: (data) => {
+      if (data.section === 'body' && data.column.index === 5) {
+        data.cell.styles.fontStyle = 'bold';
+        data.cell.styles.textColor = String(data.cell.raw).startsWith('PAID') ? [4, 120, 87] : [220, 38, 38];
+      }
+    }
+  });
+
+  // For Complete Monthly Report, also include Monthly Expenses & Salaries summary
+  if (type === 'TOTAL' && (mExps.length || mSals.length)) {
+    const expRows = [
+      ...mExps.map(e => [fmtDate(e.expense_date), e.title, normalizeExpType(e.category), e.payment_mode, `Rs. ${Number(e.amount).toLocaleString('en-IN')}`]),
+      ...mSals.map(s => {
+        const st = state.staff.find(x => x.id === s.staff_id);
+        return [fmtDate(s.paid_at), `Salary: ${st ? st.name : 'Staff'}`, 'Staff Salary', s.payment_mode, `Rs. ${Number(s.amount).toLocaleString('en-IN')}`];
+      })
+    ];
+    let nextY = (doc.lastAutoTable?.finalY || 120) + 10;
+    if (nextY > 250) { doc.addPage(); nextY = 20; }
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(10);
+    doc.setTextColor(6, 95, 70);
+    doc.text(`Expenses & Staff Salaries — ${monthLabel(mk)}`, 14, nextY);
+    doc.autoTable({
+      startY: nextY + 3,
+      head: [['Date', 'Particulars', 'Type', 'Mode', 'Amount']],
+      body: expRows,
+      theme: 'grid',
+      headStyles: { fillColor: [15, 23, 42], fontSize: 8.2 },
+      styles: { fontSize: 8, cellPadding: 2.2 }
+    });
+  }
+
+  // Clean Footer on all pages (No Powered By)
+  const pageCount = doc.internal.getNumberOfPages();
+  for (let p = 1; p <= pageCount; p++) {
+    doc.setPage(p);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    doc.setTextColor(148, 163, 184);
+    doc.text('This is a computer-generated report. No signature required.', 14, 290);
+    doc.text(`Page ${p} of ${pageCount}`, 196, 290, { align: 'right' });
+  }
+
   return { doc, filename: `Chamundai_${type}_${mk}.pdf` };
+}
+
+function buildReceiptPdf(resId, mk) {
+  const r = state.residents.find(x => x.id === resId);
+  const p = state.payments.find(x => x.resident_id === resId && x.month_key === mk);
+  if (!r || !p) return null;
+
+  const bName = (state.settings.building_name || 'Chamundai Building').trim();
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ orientation: 'portrait', unit: 'mm', format: 'a4' });
+
+  // Modern Emerald Header Banner
+  doc.setFillColor(6, 95, 70);
+  doc.rect(0, 0, 210, 36, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(18);
+  doc.text(bName.toUpperCase(), 14, 15);
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(209, 250, 229);
+  doc.text(SOCIETY_ADDRESS, 14, 22);
+
+  // Payment Receipt Pill on Right
+  doc.setFillColor(16, 185, 129);
+  doc.roundedRect(148, 10, 48, 12, 3, 3, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10);
+  doc.text('PAYMENT RECEIPT', 172, 17.5, { align: 'center' });
+
+  // Resident & Payment Info Box (NO Bill Number)
+  doc.setFillColor(248, 250, 252);
+  doc.setDrawColor(226, 232, 240);
+  doc.roundedRect(14, 44, 182, 34, 3, 3, 'FD');
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text('RECEIVED WITH THANKS FROM', 20, 51);
+  doc.setFontSize(12);
+  doc.setTextColor(15, 23, 42);
+  doc.text(r.name, 20, 58);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(6, 95, 70);
+  doc.text(`Flat: ${r.wing}-${r.room}`, 20, 66);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(71, 85, 105);
+  doc.text(`For Month: ${monthLabel(mk)}`, 20, 72.5);
+
+  // Right side payment metadata
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(9);
+  doc.setTextColor(71, 85, 105);
+  doc.text(`Payment Date: ${fmtShortDT(p.paid_at)}`, 190, 52, { align: 'right' });
+  doc.text(`Payment Mode: ${p.payment_mode}`, 190, 59, { align: 'right' });
+  if (p.utr_number) {
+    doc.text(`UTR / Ref: ${p.utr_number}`, 190, 66, { align: 'right' });
+  }
+  doc.setFont('helvetica', 'bold');
+  doc.setTextColor(4, 120, 87);
+  doc.text('STATUS: PAID', 190, 73, { align: 'right' });
+
+  // Particulars Table
+  const amtNum = Number(p.amount) || 0;
+  doc.autoTable({
+    startY: 86,
+    head: [['Particulars', 'Amount (INR)']],
+    body: [
+      [`Monthly Maintenance Charges (${monthLabel(mk)})`, `Rs. ${amtNum.toLocaleString('en-IN')}.00`],
+      ...(p.note ? [[`Note: ${p.note}`, '-']] : [])
+    ],
+    foot: [['Total Amount Received', `Rs. ${amtNum.toLocaleString('en-IN')}.00`]],
+    theme: 'grid',
+    headStyles: { fillColor: [6, 95, 70], fontSize: 9.5, textColor: [255, 255, 255] },
+    footStyles: { fillColor: [236, 253, 245], textColor: [6, 95, 70], fontStyle: 'bold', fontSize: 10 },
+    styles: { fontSize: 9.5, cellPadding: 4, lineColor: [226, 232, 240] },
+    columnStyles: { 1: { halign: 'right', fontStyle: 'bold' } }
+  });
+
+  const afterY = (doc.lastAutoTable?.finalY || 130) + 8;
+
+  // Amount in Words Box
+  doc.setFillColor(236, 253, 245);
+  doc.roundedRect(14, afterY, 182, 14, 2.5, 2.5, 'F');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8.5);
+  doc.setTextColor(6, 95, 70);
+  doc.text('Amount in Words:', 19, afterY + 8.5);
+  doc.setFont('helvetica', 'normal');
+  doc.setTextColor(15, 23, 42);
+  doc.text(amountInWordsINR(amtNum), 50, afterY + 8.5);
+
+  // Subtle Notes & Signature Line
+  const noteY = afterY + 24;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(100, 116, 139);
+  doc.text('1. Please inform the Society Committee within 7 days in case of any discrepancy.', 14, noteY);
+  doc.text('2. This is a computer-generated receipt. No physical signature is required.', 14, noteY + 5.5);
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(9);
+  doc.setTextColor(15, 23, 42);
+  doc.text(`For ${bName}`, 196, noteY + 18, { align: 'right' });
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(8);
+  doc.setTextColor(100, 116, 139);
+  doc.text('Society Committee', 196, noteY + 23, { align: 'right' });
+
+  return { doc, filename: `Receipt_${r.wing}-${r.room}_${mk}.pdf`, resident: r, payment: p };
+}
+
+function downloadReceiptPdf(resId, mk) {
+  const res = buildReceiptPdf(resId, mk);
+  if (!res) { showToast('Payment record not found'); return; }
+  res.doc.save(res.filename);
+  showToast('Receipt PDF downloaded');
+}
+
+async function mailReceiptPdf(resId, mk) {
+  const res = buildReceiptPdf(resId, mk);
+  if (!res) { showToast('Payment record not found'); return; }
+  const { doc, filename, resident, payment } = res;
+
+  // Direct PDF download first
+  doc.save(filename);
+
+  const bName = (state.settings.building_name || 'Chamundai Building').trim();
+  const toEmail = (resident.email || '').trim();
+  const subjectText = `Maintenance Receipt — ${monthLabel(mk)} | Flat ${resident.wing}-${resident.room} (${bName})`;
+  const bodyText =
+`Dear ${resident.name},
+
+Thank you for your maintenance payment for ${monthLabel(mk)}.
+
+• Flat: ${resident.wing}-${resident.room}
+• Amount Paid: ${fmtINR(payment.amount)}
+• Payment Date: ${fmtShortDT(payment.paid_at)}
+• Mode: ${payment.payment_mode}${payment.utr_number ? ' (' + payment.utr_number + ')' : ''}
+
+Your payment receipt PDF has been downloaded — please find it attached.
+
+Regards,
+${bName} Society Committee`;
+
+  await logAudit('Maintenance', 'ADD', `Receipt mail (${mk}) for ${resident.wing}-${resident.room}`, payment.amount);
+  showToast(toEmail ? 'Receipt PDF downloaded — attach in Gmail & Send' : 'PDF downloaded (add resident email in Residents tab)');
+
+  const isMobile = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (isMobile) {
+    window.location.href = `mailto:${encodeURIComponent(toEmail)}?subject=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}`;
+  } else {
+    const gmailUrl = `https://mail.google.com/mail/?view=cm&fs=1&to=${encodeURIComponent(toEmail)}&su=${encodeURIComponent(subjectText)}&body=${encodeURIComponent(bodyText)}`;
+    window.open(gmailUrl, '_blank', 'noopener');
+  }
 }
 
 function exportReport(type, format) {
